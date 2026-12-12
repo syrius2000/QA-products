@@ -1,0 +1,158 @@
+"""ローカルQA: start → review → 修正・回答 → review → close の一巡と、止まるべき場面。"""
+import json
+import unittest
+
+from helpers import Env, finding, git, write_replies
+
+
+class LocalLoopTest(unittest.TestCase):
+    def setUp(self):
+        self.e = Env()
+
+    def tearDown(self):
+        self.e.cleanup()
+
+    def start(self, *extra):
+        code, out = self.e.json('start', 'sub', '--mode', 'local', '--criteria', 'spec.md', *extra)
+        self.assertEqual(code, 0, out)
+        return out
+
+    def fix_and_answer(self, kind='修正済み', text='a - b に直し、テストを追加した'):
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n')
+        git(self.e.repo, 'commit', '-qam', 'fix sub')
+        path = self.e.qa('sub', 'r1_response.md')
+        path.write_text(path.read_text().replace('対応: 修正済み', f'対応: {kind}').replace('（ここに書く）', text))
+
+    def test_full_loop_until_pass_and_close(self):
+        self.start()
+        write_replies(self.e.state,
+                      {'head_sha': 'AUTO', 'summary': 'subが逆', 'findings': [finding('F-001'), finding('F-002', 'low')]},
+                      {'head_sha': 'AUTO', 'summary': '解消', 'findings': [finding('F-001', status='resolved'),
+                                                                          finding('F-002', 'low', 'unresolved')]})
+        code, r1 = self.e.json('review', 'sub')
+        self.assertEqual(code, 0, r1)
+        self.assertEqual((r1['gate'], r1['blocking'], r1['open']), ('FAIL', ['F-001'], ['F-001', 'F-002']))
+        self.assertIn('F-001', self.e.qa('sub', 'r1_response.md').read_text())
+        # round 1 の依頼に実装担当の自己評価を入れない
+        prompt1 = self.e.qa('sub', 'r1_prompt.md').read_text()
+        self.assertNotIn('実装担当の回答', prompt1)
+        self.assertIn('sub は差を返す', prompt1)
+
+        # 修正せず回答もないままでは次へ進めない
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 2)
+        self.assertIn('commit', out['message'])
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n')
+        git(self.e.repo, 'commit', '-qam', 'fix sub')
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 2)
+        self.assertIn('回答が不足', out['message'])
+
+        path = self.e.qa('sub', 'r1_response.md')
+        path.write_text(path.read_text().replace('（ここに書く）', 'a - b に直した', 1).replace('（ここに書く）', '範囲外なので見送る'))
+        code, r2 = self.e.json('review', 'sub')
+        self.assertEqual(code, 0, r2)
+        self.assertEqual(r2['gate'], 'PASS')
+        prompt2 = self.e.qa('sub', 'r2_prompt.md').read_text()
+        self.assertIn('前回の未解決指摘と実装担当の回答', prompt2)
+        self.assertIn('a - b に直した', prompt2)
+
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 2)
+        self.assertIn('PASS', out['message'])
+        decision = 'OK、これで終わりにしてマージします。F-002は次回。'
+        code, out = self.e.json('close', 'sub', '--decision', decision)
+        self.assertEqual(code, 0, out)
+        summary = self.e.qa('sub', 'summary.md').read_text()
+        self.assertIn(decision, summary)
+        self.assertIn('最終Gate: PASS', summary)
+
+    def test_invalid_reply_does_not_consume_round(self):
+        self.start()
+        write_replies(self.e.state,
+                      {'head_sha': '0' * 40, 'summary': 'x', 'findings': [finding('F-1')]},
+                      {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 3)
+        self.assertEqual(out['status'], 'invalid')
+        self.assertTrue(any('head_sha' in e for e in out['errors']))
+        self.assertTrue(any('F-001 の形式' in e for e in out['errors']))
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['round'], out['gate']), (0, 1, 'PASS'))
+
+    def test_round_limit_stops(self):
+        self.start('--max-rounds', '1')
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': 'x', 'findings': [finding('F-001')]})
+        self.e.json('review', 'sub')
+        self.fix_and_answer()
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 2)
+        self.assertIn('上限', out['message'])
+        self.assertIn('close', out['action'])
+
+    def test_stall_is_flagged(self):
+        self.start()
+        write_replies(self.e.state,
+                      {'head_sha': 'AUTO', 'summary': 'x', 'findings': [finding('F-001')]},
+                      {'head_sha': 'AUTO', 'summary': 'x', 'findings': [finding('F-001', status='unresolved')]})
+        self.e.json('review', 'sub')
+        self.fix_and_answer('反論', '仕様どおり（spec.md:2）')
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['gate'], out['stall']), (0, 'FAIL', True))
+        self.assertIn('相談', out['next'])
+
+    def test_agy_reviewer(self):
+        self.start('--reviewer', 'agy', '--model', 'gemini-x', '--effort', 'high')
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['gate']), (0, 'PASS'), out)
+        argv = json.loads((self.e.state / 'argv.json').read_text())
+        for flag in ('--output-format', 'json', '--mode', 'plan', '--sandbox', '--model', 'gemini-x', '--effort', 'high', '-p'):
+            self.assertIn(flag, argv)
+        state = json.loads(self.e.qa('sub', 'state.json').read_text())
+        self.assertTrue(state['rounds'][0]['reviewer'].startswith('agy'))
+
+    def test_reviewer_writes_are_discarded(self):
+        self.start('--reviewer', 'claude')
+        self.e.env['FAKE_TOUCH'] = '1'
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 0, out)
+        self.assertIn('warning', out)
+        self.assertFalse((self.e.repo / 'touched.txt').exists())
+        self.assertEqual(git(self.e.repo, 'worktree', 'list').count('\n'), 0)
+
+    def test_preconditions(self):
+        code, out = self.e.json('start', 'sub', '--mode', 'local')
+        self.assertEqual(code, 2)
+        self.assertIn('受入基準', out['message'])
+        git(self.e.repo, 'switch', '-q', 'main')
+        code, out = self.e.json('start', 'sub', '--mode', 'local', '--goal', 'x')
+        self.assertEqual(code, 2)
+        self.assertIn('main', out['message'])
+        git(self.e.repo, 'switch', '-q', 'feature')
+        self.start()
+        (self.e.repo / 'calc.py').write_text('dirty\n')
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 2)
+        self.assertIn('未commit', out['message'])
+        # .qa/ は除外設定に入り、作業ツリーを汚さない
+        git(self.e.repo, 'checkout', 'calc.py')
+        self.assertEqual(git(self.e.repo, 'status', '--porcelain'), '')
+
+    def test_criteria_tamper_is_refused(self):
+        self.start()
+        self.e.qa('sub', 'criteria.md').write_text('緩めた基準\n')
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 2)
+        self.assertIn('criteria.md', out['message'])
+
+    def test_text_output_and_status(self):
+        self.start()
+        proc = self.e.cli('status', 'sub')
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn('次の操作: review sub', proc.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()
