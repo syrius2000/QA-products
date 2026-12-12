@@ -63,6 +63,8 @@ python3 scripts/sync_runtime.py           # qaloop/ → skills/*/runtime/qaloop/
 python3 -m pytest tests -q                # または python3 -m unittest discover -s tests
 ```
 
+仕様は [openspec/](openspec/) で管理します。現行の仕様は `openspec/specs/` の `qa-loop-core`、`local-qa`、`cloud-qa` の3つです。動作を変えるときは `openspec/changes/<id>/` にchangeを作り、完了したら `openspec/changes/archive/` へ移して `openspec/specs/` を更新します。2026-12-12の整理は [simplify-to-two-qa-flows](openspec/changes/archive/2026-12-12-simplify-to-two-qa-flows/proposal.md) として記録しています。
+
 ## 以前の仕組み
 
-2026-12-12までの Quality Loop（Skill 6つと9工程の正式case）は [archives/legacy-20261212/](archives/legacy-20261212/README.md) に、Git履歴を保ったまま移しました。経緯は [docs/Archives/](docs/Archives/README.md) から辿れます。Productivity-Skillリポジトリへの同期は退役しました。
+2026-12-12までの Quality Loop（Skill 6つと9工程の正式case）は [archives/legacy-20261212/](archives/legacy-20261212/README.md) に、Git履歴を保ったまま移しました。旧capabilityの仕様は `openspec/changes/archive/` の各changeに残っています。経緯は [docs/Archives/](docs/Archives/README.md) から辿れます。Productivity-Skillリポジトリへの同期は退役しました。

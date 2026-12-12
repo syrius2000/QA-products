@@ -10,9 +10,9 @@ author: Claude Code
 
 ## 2026-12-12 の整理
 
-QA-productsを「ローカルQA」と「クラウドQA」の2つに絞り、旧Quality Loop一式を移しました。下の案内にある `quality-loop/` と `openspec/` は、現在 `archives/legacy-20261212/` の下にあります。
+QA-productsを「ローカルQA」と「クラウドQA」の2つに絞り、旧Quality Loop一式を移しました。下の案内にある `quality-loop/` は、現在 `archives/legacy-20261212/` の下にあります。`openspec/` はリポジトリ直下のままで、今回の整理もOpenSpecのchange `2026-12-12-simplify-to-two-qa-flows` として記録しました。
 
-- [旧コード一式の案内](../../archives/legacy-20261212/README.md): 旧Skill 6つ、正式case、旧OpenSpec。新しい2つに引き継いだもの・引き継がなかったもの
+- [旧コード一式の案内](../../archives/legacy-20261212/README.md): 旧Skill 6つ、正式case。新しい2つに引き継いだもの・引き継がなかったもの
 - [旧作業メモ・計画](legacy-20261212/README.md): 旧 `memo.md`、`CODEX_VERIFICATION.md`、`docs/Cases/`、`docs/Artifacts/`
 - [QAオーケストレーション計画（未実装で終了）](qa_workflow/qa-agent-orchestration/README.md): 削除した `plan/qa-agent-orchestration` ブランチの文書
 - [HITL／HOTL見直しの論点整理](qa_workflow/hitl-hotl-review/README.md): 削除した `docs/hitl-hotl-review` ブランチの文書
@@ -22,8 +22,8 @@ QA-productsを「ローカルQA」と「クラウドQA」の2つに絞り、旧Q
 - [開発史](history/README.md): 時系列の実装・検証・同期の経緯
 - [設計判断](decisions/README.md): 方針、境界、採用理由、保留判断
 - [Markdown記録](../../archives/legacy-20261212/quality-loop/): 既存のQuality Loop固有記録。リンクを確認しながら段階的に整理する
-- [OpenSpec change（完了分）](../../archives/legacy-20261212/openspec/changes/archive/): 2026-08-25以降に完了したchangeの提案・設計・タスク・仕様差分。最新は`2026-10-11-*`の4件と`2026-10-06-*`
-- [OpenSpec change（add-spec-review-loop）](../../archives/legacy-20261212/openspec/changes/archive/2026-10-17-add-spec-review-loop/): `spec-review-loop`の仕様と実装記録。`evidence/`にdogfood実行の証跡がある
+- [OpenSpec change（完了分）](../../openspec/changes/archive/): 2026-08-25以降に完了したchangeの提案・設計・タスク・仕様差分。今回の整理は`2026-12-12-simplify-to-two-qa-flows`
+- [OpenSpec change（add-spec-review-loop）](../../openspec/changes/archive/2026-10-17-add-spec-review-loop/): `spec-review-loop`の仕様と実装記録。`evidence/`にdogfood実行の証跡がある
 - [旧spec-driven-qa記録](spec-driven-qa/): 旧版の設計・比較・QA記録
 - [Archive方針](adr/): 文書と公開Git履歴の境界に関するADR
 

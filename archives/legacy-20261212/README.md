@@ -2,10 +2,11 @@
 
 2026-12-12に、QA-productsを「ローカルQA」（`skills/local-qa/`）と「クラウドQA」（`skills/cloud-qa/`）の2つに整理した。それまでの仕組みは、Git履歴を保ったまま `git mv` でここへ移した。現在は使わず、保守もしない。
 
+OpenSpecは引き続き使うため、ここではなくリポジトリ直下の [openspec/](../../openspec/) にある。旧capabilityの仕様は完了済みchangeに残り、今回の整理は [2026-12-12-simplify-to-two-qa-flows](../../openspec/changes/archive/2026-12-12-simplify-to-two-qa-flows/proposal.md) として記録した。
+
 | path | 中身 |
 |---|---|
 | `quality-loop/` | 旧Skill 6つ（`quality-qa`、`blind-qa-cycle`、`quality-review`、`quality-response`、`spec-review-loop`、`pr-openspec`）、正式case（`case.json` 正本、9工程）のruntime・schema・テンプレート・テスト |
-| `openspec/` | 旧OpenSpecのspecと完了済みchange |
 | `scripts/sync_productivity_skills.py`、`tests/test_distribution_tools.py` | Productivity-Skillへの同期スクリプトとそのテスト |
 
 新しい2つへ引き継いだもの:

@@ -5,6 +5,7 @@
 - ローカルQA（`skills/local-qa/`）とクラウドQA（`skills/cloud-qa/`）の2つだけを開発する。共通runtimeの正本は `qaloop/`。
 - `skills/*/runtime/qaloop/` は `scripts/sync_runtime.py` が作るコピー。直接編集しない。
 - Python 3.10以上、標準ライブラリのみ。テストは `python3 -m pytest tests -q`。
+- 仕様は `openspec/`（OpenSpec）で管理する。動作を変える作業は `openspec/changes/<id>/` にchange（proposal、tasks、spec delta）を作ってから進め、完了したらarchiveして `openspec/specs/` を実装に合わせる。現行specは `qa-loop-core`、`local-qa`、`cloud-qa`。
 - `archives/` と `docs/Archives/` は履歴。現行の作業で参照しても、変更・復活させない。
 
 ## 2. 安全弁
