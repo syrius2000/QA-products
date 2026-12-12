@@ -1,9 +1,5 @@
 # Spec Delta
 
-## Purpose
-
-旧Quality Loopの capability `spec-driven-qa` を廃止する。実装・Skill・テストは `archives/legacy-20261212/` に移した。
-
 ## REMOVED Requirements
 
 ### Requirement: 公開handoff契約を提供する

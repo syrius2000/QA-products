@@ -1,9 +1,5 @@
 # Spec Delta
 
-## Purpose
-
-旧Quality Loopの capability `quality-loop-skill-deployment` を廃止する。実装・Skill・テストは `archives/legacy-20261212/` に移した。
-
 ## REMOVED Requirements
 
 ### Requirement: 明示的なユーザー依頼をQA Skill起動条件とする

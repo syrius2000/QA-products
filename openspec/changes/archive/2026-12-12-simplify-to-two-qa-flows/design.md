@@ -24,4 +24,4 @@
 
 ## 開発の経緯
 
-本changeはOpenSpecを使わずに実装し、実装後に本changeを作成してarchiveした（OpenSpec CLIは開発環境になく、archiveとspecの同期は既存changeの形式に合わせて手で行った）。
+本changeはOpenSpecを使わずに実装し、実装後に本changeを作成してarchiveした（archiveは同CLIで行った。そのため旧capabilityの廃止を `.openspec.yaml` の `retire_capabilities: true` で宣言している）。

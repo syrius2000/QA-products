@@ -1,6 +1,7 @@
 # local-qa Specification
 
 ## Purpose
+
 実装担当が、別系統AIのReviewer CLIをサブプロセスで読取り専用に起動し、指摘→修正→再レビューをround上限まで人を挟まずに回す。人が関わるのは最後の終了判断だけ。
 
 ## Requirements

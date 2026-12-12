@@ -1,9 +1,5 @@
 # Spec Delta
 
-## Purpose
-
-旧Quality Loopの capability `proportional-qa-gates` を廃止する。実装・Skill・テストは `archives/legacy-20261212/` に移した。
-
 ## REMOVED Requirements
 
 ### Requirement: レビュー開始時のリスクプロファイル確認

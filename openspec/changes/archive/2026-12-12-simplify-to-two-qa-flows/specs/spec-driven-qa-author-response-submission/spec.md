@@ -1,9 +1,5 @@
 # Spec Delta
 
-## Purpose
-
-旧Quality Loopの capability `spec-driven-qa-author-response-submission` を廃止する。実装・Skill・テストは `archives/legacy-20261212/` に移した。
-
 ## REMOVED Requirements
 
 ### Requirement: Author回答をFinding単位で提出する

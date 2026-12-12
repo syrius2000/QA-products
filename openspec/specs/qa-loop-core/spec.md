@@ -1,6 +1,7 @@
 # qa-loop-core Specification
 
 ## Purpose
+
 ローカルQAとクラウドQAが共有するcaseの記録、受入基準の固定、Reviewer返答の検証、Gate判定、roundの止め方、人の終了判断の記録を定める。実装は `qaloop/`（正本）で、各Skillの `runtime/qaloop/` は同期した複製である。
 
 ## Requirements

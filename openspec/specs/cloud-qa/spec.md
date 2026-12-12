@@ -1,6 +1,7 @@
 # cloud-qa Specification
 
 ## Purpose
+
 クオータの安いWeb画面のAI（ChatGPTなど）をReviewerにする。Reviewerは指摘だけを返し、修正は実装担当が手元で行う。人の作業は依頼書を貼る、返答を持ち帰る、最後に終了を判断する、の3つだけにする。PRレビューは使わない。
 
 ## Requirements

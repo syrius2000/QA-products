@@ -1,9 +1,5 @@
 # Spec Delta
 
-## Purpose
-
-旧Quality Loopの capability `blind-qa-cycle` を廃止する。実装・Skill・テストは `archives/legacy-20261212/` に移した。
-
 ## REMOVED Requirements
 
 ### Requirement: blind QAサイクルの用途と他QA経路を区別する
