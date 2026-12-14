@@ -26,3 +26,6 @@ garmin_live.ics
 .env
 .env.*
 !.env.example
+
+# QAの記録（qa-cli が作る）
+/.qa/

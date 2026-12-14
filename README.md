@@ -1,82 +1,70 @@
 # QA-products
 
-このリポジトリは、Quality Loopの開発正本、検証、設計判断、開発経緯を保存する場所です。実務者が利用する成果物は、別リポジトリの[Productivity-Skill](https://github.com/syrius2000/Productivity-Skill)へ確定版として取り込みます。
+AIが書いた変更を、別のAIにレビューさせて直すためのSkillを2つ置いています。人が関わるのは最後の終了判断だけです。
 
-## 更新のお知らせ（2026-10-17）
+| | ローカルQA（`skills/local-qa/`） | クラウドQA（`skills/cloud-qa/`） |
+|---|---|---|
+| Reviewer | 手元のCLI（codex、Cursorの`agent`、claude、Antigravityの`agy`） | ChatGPTなどのWeb画面 |
+| やり取り | 実装担当のAIがサブプロセスで呼び、自動で往復する | 人が依頼書を貼り、返答を持ち帰る |
+| 修正 | 手元の実装担当 | 手元の実装担当 |
+| 向いている場面 | 人が席を外していても回したい | CLIのクオータを節約したい |
 
-開発用Skillの一覧を整理し、新しいレビューループSkill `spec-review-loop` を追加しました。`feat/add-spec-review-loop`ブランチへpush済みで、`master`へは未統合です。
+どちらも同じCLI（`qa-cli`）と同じ記録の形を使います。Python 3.10以上の標準ライブラリだけで動き、外部パッケージは要りません。
 
-- `spec-review-loop`（0.2.0）: OpenSpec changeの`tasks.md`とspec deltaを受入基準として固定し、round commit、別系統AI Reviewerによる読取り専用の独立レビュー、決定論的なGate判定、終了時の検証付きsquashを行います。Reviewerの実行中はログと`status`で進行を確認でき、人の指示は`instruct`で原文のまま次のroundへ引き継ぎます。明示的に依頼された場合にだけ使用します。Reviewerは`codex`（既定）、`cursor`（Cursor CLIの`agent`）、`claude`から選びます。使い方は [`SKILL.md`](quality-loop/skills/spec-review-loop/SKILL.md) を参照してください。
-- QA関連Skill（`quality-qa`、`quality-review`、`quality-response`、`blind-qa-cycle`、`spec-review-loop`）は、ユーザーが現在のメッセージで操作を明示的に依頼した場合にだけ使用します。QAの相談・説明、結果や文書の共有、OpenSpecのverify/applyだけでは起動しません。
-- 上記のうち`spec-review-loop`は、Productivity-Skillへの配備・同期の対象外です。配備は動作確認後の別changeで扱います。
-- 開発用Skillの一覧と使い分けは [Quality Loop README](quality-loop/README.md) を参照してください。
+## 入れ方
 
-直前の告知（2026-10-11）: QA関連スキル4件の起動条件と、QA状況表示を更新しました。変更はコミット `dd0f43e` として`master`へ反映済みです。
-
-この告知とスキル変更はQA-products内の開発正本に関するものです。Productivity-Skillなどリポジトリ外への配置・同期は別工程です。
-
-別PCで開発を再開する場合は、clone後にまず[開発引継ぎメモ](memo.md)を確認してください。現在の作業branch、開始手順、残課題、検証状況を記録しています。
-
-```mermaid
-flowchart LR
-    A[QA-products<br/>開発・検証・履歴保存] -->|確定版を同期| B[Productivity-Skill<br/>利用成果物のみ]
-    B --> C[clone後に<br/>.agents/skills/で利用]
-    B --> D[必要に応じて<br/>~/.agents/skills/へコピー]
-```
-
-## 利用者向けの入口
-
-実務でQuality Loopを使う場合は、[Productivity-Skill](https://github.com/syrius2000/Productivity-Skill)をcloneしてください。clone後、リポジトリ直下の`.agents/skills/`にある次のSkillをそのまま利用できます。
-
-- `quality-review`: Reviewerの初回レビュー、Plan評価、独立検証、最終リスク評価
-- `quality-response`: ImplementerのResponse Plan提出、修正提出、Evidence添付
-
-複数のリポジトリで共通利用する場合だけ、次の2ディレクトリをグローバル領域へコピーします。
-
-```text
-Productivity-Skill/.agents/skills/quality-review/
-Productivity-Skill/.agents/skills/quality-response/
-→ ~/.agents/skills/
-```
-
-各Skillは、`SKILL.md`、CLIラッパー、`runtime/quality_loop/`を含む単独配置可能なパッケージです。外部pipパッケージは必要ありません。正式な対応方針はPython 3.10以上、標準ライブラリのみです。
-
-## QA-productsで管理するもの
-
-- `quality-loop/`: Quality Loopの開発正本、仕様、テスト、例、開発用Skill
-- `scripts/`: Productivity-Skillへの同期、runtime同一性、Markdownリンクの検査
-- `docs/Archives/`: Markdown形式の開発史、設計判断、QA記録
-- `archives/`: zip、tar.gzなどのバイナリ・原本アーカイブ
-- `openspec/`: OpenSpecのchange（仕様差分、設計、タスク、実装記録）。完了したchangeは`openspec/changes/archive/`に保存します
-
-開発史と設計判断の索引は[Archive案内](docs/Archives/README.md)から辿れます。現行の機能仕様は[Quality Loop README](quality-loop/README.md)と[機能仕様](quality-loop/FUNCTIONAL_SPEC.md)を参照してください。
-
-## 開発者向け検証
+Skillのディレクトリをそのまま、使うエージェントのSkill置き場へコピーします。
 
 ```bash
-cd quality-loop
-python3 -B -m unittest discover -s tests -v
-python3 -B -m quality_loop.cli --help
+cp -R skills/local-qa skills/cloud-qa ~/.claude/skills/     # Claude Code
+cp -R skills/local-qa skills/cloud-qa ~/.agents/skills/     # Codexなど
 ```
 
-Python 3.10および現行Python環境での検証を行います。未検証の環境や外部LLM API接続を、対応済みとは扱いません。
+## ローカルQAの最小例
 
-## Productivity-Skillへの同期
-
-同期はQA-products側から、人間が確定版を選んだ後に行います。Productivity-Skill側の作業ツリーがcleanであることを確認し、通常は次のdry-runで差分を確認します。
+対象リポジトリのtopic branchで、変更をcommitしてから実行します。エージェントには「local-qaで回して」と頼めば、SKILL.mdの手順で次を繰り返します。
 
 ```bash
-python3 scripts/sync_productivity_skills.py --dry-run
+Q=~/.claude/skills/local-qa/bin/qa-cli
+$Q doctor --reviewer codex
+$Q start add-auth --mode local --criteria docs/spec.md --reviewer codex
+$Q review add-auth          # Reviewerが指摘 → .qa/add-auth/r1_review.md
+# 直してcommitし、.qa/add-auth/r1_response.md に各指摘への対応を書く
+$Q review add-auth          # PASSか上限（既定3 round）まで繰り返す
+$Q close add-auth --decision "<人の発言をそのまま>"
 ```
 
-同期先がdirtyの場合は常に停止します。Skillごとの更新では宛先VERSIONを確認し、同一VERSIONの未知差異や宛先だけにある追加ファイルを保護して停止します。異なる既存VERSIONの置換は、差分確認後に`--replace-version quality-qa=<宛先VERSION>`のようにSkill単位で明示します。外部配置は独立QAと別途承認が揃った後に行います。同期スクリプトはProductivity-Skill側へコピーしません。remoteへのpushはこのリポジトリの同期処理には含めません。
+## クラウドQAの最小例
 
-## アーカイブと開発継続
+```bash
+Q=~/.claude/skills/cloud-qa/bin/qa-cli
+$Q start add-auth --mode cloud --goal "ログインに失敗したら5回でロックする"
+$Q request add-auth         # .qa/add-auth/r1_request.md をChatGPTに貼る
+$Q ingest add-auth reply.md # ChatGPTの返答全文を保存して取り込む
+# 直してcommitし、r1_response.md に回答を書いて、次の request へ
+$Q close add-auth --decision "<人の発言をそのまま>"
+```
 
-過去の計画、QA、OpenSpec、実装報告は、現在の利用導線と混同しないように整理します。開発史は`docs/Archives/history/`、設計・方針判断は`docs/Archives/decisions/`を基本とし、既存Git履歴と関連コミットを保持します。
+## 判定のしかた
 
-開発継続中は詳細な履歴を保持し、安定後に保存用タグとブランチを作成してから、必要に応じてSquashを検討します。過去版を現行成果物へ戻す先祖返りは、同期前の比較検査で停止します。
+- Reviewerは指摘ごとに `high`／`medium`／`low` を付けます。high と medium が残っていれば Gate `FAIL`、なければ `PASS` です。low は提案で、直すかどうかは任意です。
+- 2 round目以降、Reviewerは前回の指摘をすべて「解消／未解消／撤回」で判定し直します。実装担当は各指摘に「修正済み／反論／見送り」で答えます。
+- 返答の形が合わないときは記録せず、roundも数えません。
+- 記録は対象リポジトリの `.qa/<name>/` に残ります（`.git/info/exclude` に自動で追加されるのでcommitされません）。
 
-## 変更時の境界
+詳しい手順は [local-qa](skills/local-qa/SKILL.md) と [cloud-qa](skills/cloud-qa/SKILL.md) を見てください。
 
-大きな変更は、先に日本語の実装計画を作成します。blind-qa-cycleのCycle 1記録と完了済み計画は[アーカイブ](docs/Archives/qa_workflow/unify-blind-qa-cycle/archived_summary_007_1011.md)および[関連計画の記録](docs/Archives/qa_workflow/unify-blind-qa-cycle/archived_summary_008_1011.md)を参照してください。Cycle 1はGate `FAIL`のまま、追加の独立QAを省略する判断とともに保存しています。完了したQA状態表示Changeの計画・報告・QA記録は[アーカイブ](docs/Archives/qa_workflow/qa-status-display/archived_summary_006_1011.md)に保存しています。QAループ統合の過去記録は[統合アーカイブ](docs/Archives/archived_summary_005_1005.md)を参照してください。Productivity-Skillへの同期、既存Skillの上書き、旧資料の移動・削除、commit、remoteへのpushは対象と承認を分けて扱います。
+## 開発
+
+`qaloop/` が正本です。編集したら各Skillへコピーしてからテストします。
+
+```bash
+python3 scripts/sync_runtime.py           # qaloop/ → skills/*/runtime/qaloop/
+python3 -m pytest tests -q                # または python3 -m unittest discover -s tests
+```
+
+仕様は [openspec/](openspec/) で管理します。現行の仕様は `openspec/specs/` の `qa-loop-core`、`local-qa`、`cloud-qa` の3つです。動作を変えるときは `openspec/changes/<id>/` にchangeを作り、完了したら `openspec/changes/archive/` へ移して `openspec/specs/` を更新します。2026-12-12の整理は [simplify-to-two-qa-flows](openspec/changes/archive/2026-12-12-simplify-to-two-qa-flows/proposal.md) として記録しています。
+
+## 以前の仕組み
+
+2026-12-12までの Quality Loop（Skill 6つと9工程の正式case）は [archives/legacy-20261212/](archives/legacy-20261212/README.md) に、Git履歴を保ったまま移しました。旧capabilityの仕様は `openspec/changes/archive/` の各changeに残っています。経緯は [docs/Archives/](docs/Archives/README.md) から辿れます。Productivity-Skillリポジトリへの同期は退役しました。
