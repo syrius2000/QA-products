@@ -126,6 +126,11 @@ class CloudLoopTest(unittest.TestCase):
         self.assertEqual(code, 3, bad)
         self.assertIn('review_status が reviewed のとき', ' '.join(bad['errors']))
 
+        code, blank = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                                  stdin=reference_reply(base, head, [finding('F-001')], reviewed_paths=['']))
+        self.assertEqual(code, 3, blank)
+        self.assertIn('空文字列を含まない', ' '.join(blank['errors']))
+
         code, ok = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
                                stdin=reference_reply(base, head, [finding('F-001')], reviewed_paths=['calc.py']))
         self.assertEqual(code, 0, ok)
@@ -198,6 +203,7 @@ class CloudLoopTest(unittest.TestCase):
         proc = self.e.cli('status', 'sub', skill='cloud-qa')
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn('直近の未レビュー', proc.stdout)
+        self.assertIn('.qa/sub/r1_reply.txt', proc.stdout)
 
     def test_pass_then_commit_still_stops_diff_mode_request(self):
         head = git(self.e.repo, 'rev-parse', 'HEAD')

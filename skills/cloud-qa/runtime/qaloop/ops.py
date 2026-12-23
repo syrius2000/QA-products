@@ -63,7 +63,8 @@ def _record(case: Case, state: dict, round_no: int, head: str, raw: str, reviewe
     request_mode = pending.get('request_mode', state.get('request_mode') or 'diff')
     if request_mode == 'reference-only' and data.get('review_status') == 'not_reviewed':
         state['attempts'].append({'round': round_no, 'at': now(), 'reviewer': reviewer_label,
-                                  'kind': 'not_reviewed', 'review_status': 'not_reviewed', 'summary': data['summary']})
+                                  'kind': 'not_reviewed', 'review_status': 'not_reviewed', 'summary': data['summary'],
+                                  'reply': case.rel(f'r{round_no}_reply.txt')})
         case.save(state)
         return {'status': 'not_reviewed', 'round': round_no, 'reply': case.rel(f'r{round_no}_reply.txt'),
                 'message': 'Reviewer は対象を確認できず、この round は未レビューとして扱いました',
@@ -260,7 +261,7 @@ def request(case: Case, paths: list[str] | None, reference_only: bool = False) -
         if not is_ancestor(case.root, effective_base, head):
             raise QAError('base_sha が head_sha の祖先ではありません', 'reference-only では二点差分と compare 範囲が一致する必要があります')
         if not has_remote_commit(case.root, effective_base) or not has_remote_commit(case.root, head):
-            raise QAError('base/head のいずれかが origin にあると確認できません', '未pushや stale な remote 情報の可能性があります。fetch/push 後に再実行してください')
+            raise QAError('base/head のいずれかが origin にあると確認できません', '未pushや stale な remote 情報の可能性があります。必要なら fetch、または git ls-remote origin で確認してから再実行してください')
         repo = github_repo(case.root)
         cmp = compare_url(case.root, effective_base, head)
         text = prompt_mod.build(name=case.name, round_no=n, mode='cloud', base=effective_base, head=head,

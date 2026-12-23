@@ -64,8 +64,8 @@ def validate(data: dict, head_sha: str, previous: list[dict], known_ids: set[str
             if not isinstance(compared, bool):
                 errors.append('access_evidence.compared は true/false にしてください')
             paths = evidence.get('reviewed_paths')
-            if not isinstance(paths, list) or any(not isinstance(p, str) or (p and not p.strip()) for p in paths):
-                errors.append('access_evidence.reviewed_paths は文字列の配列にしてください')
+            if not isinstance(paths, list) or any(not isinstance(p, str) or not p.strip() for p in paths):
+                errors.append('access_evidence.reviewed_paths は空文字列を含まない文字列の配列にしてください')
             if review_status == 'reviewed' and (not paths):
                 errors.append('review_status が reviewed のとき access_evidence.reviewed_paths は1件以上必要です')
             if review_status == 'reviewed' and compared is not True:

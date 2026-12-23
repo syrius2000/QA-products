@@ -131,6 +131,8 @@ def render(op: str, r: dict) -> str:
             last = r['last_invalid']
             if last.get('kind') == 'not_reviewed':
                 out.append(f'直近の未レビュー: round {last["round"]} {last.get("summary", "理由なし")[:300]}')
+                if last.get('reply'):
+                    out.append(f'  返答原文: {last["reply"]}')
             elif last.get('errors'):
                 out.append(f'直近の不適合: round {last["round"]} {"; ".join(last["errors"])[:300]}')
         if r.get('closed'):
