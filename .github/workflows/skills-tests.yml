@@ -28,11 +28,11 @@ jobs:
           git config --global user.name "ci"
           git config --global user.email "ci@example.invalid"
 
-      - name: Runtime copies match qaloop/
+      - name: cloud-qa runtime matches local-qa runtime
         run: python scripts/sync_runtime.py --check
 
       - name: Tests (unittest, no extra packages)
         run: python -m unittest discover -s tests -v
 
       - name: Markdown links
-        run: python scripts/check_markdown_links.py README.md AGENTS.md skills docs/Archives/README.md archives/legacy-20261212/README.md openspec/specs openspec/changes/archive/2026-12-12-simplify-to-two-qa-flows
+        run: python scripts/check_markdown_links.py README.md AGENTS.md skills
