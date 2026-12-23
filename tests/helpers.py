@@ -19,7 +19,7 @@ args = sys.argv[1:]
 if '--version' in args:
     print(f'{name} 9.9.9-fake'); sys.exit(0)
 if '--help' in args:
-    print('--sandbox --output-last-message --ephemeral --print --output-format --mode --tools --permission-mode --trust --workspace'); sys.exit(0)
+    print('--sandbox --output-last-message --ephemeral --print --output-format --mode --tools --permission-mode --single --cwd'); sys.exit(0)
 if name == 'agy':
     prompt = args[args.index('-p') + 1]
 else:

@@ -112,6 +112,18 @@ class LocalLoopTest(unittest.TestCase):
         state = json.loads(self.e.qa('sub', 'state.json').read_text())
         self.assertTrue(state['rounds'][0]['reviewer'].startswith('agy'))
 
+    def test_cursor_reviewer_uses_grok_cli(self):
+        self.start('--reviewer', 'cursor', '--model', 'grok-x', '--effort', 'high')
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['gate']), (0, 'PASS'), out)
+        argv = json.loads((self.e.state / 'argv.json').read_text())
+        for flag in ('-p', '--output-format', 'json', '--permission-mode', 'plan', '--sandbox', 'enabled', '--cwd',
+                     '--model', 'grok-x', '--effort', 'high'):
+            self.assertIn(flag, argv)
+        for old in ('--print', '--mode', '--trust', '--workspace'):
+            self.assertNotIn(old, argv)
+
     def test_reviewer_writes_are_discarded(self):
         self.start('--reviewer', 'claude')
         self.e.env['FAKE_TOUCH'] = '1'

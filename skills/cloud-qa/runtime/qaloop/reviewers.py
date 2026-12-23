@@ -49,11 +49,11 @@ class Adapter:
             argv += ['--model', model] if model else []
             argv += ['--effort', effort] if effort else []
             return argv + ['-p', prompt], None
-        # cursor（Cursor CLIのagent）: askモードは読取り専用。プロンプトはstdinで渡す
-        argv = [exe, '--print', '--mode', 'ask', '--sandbox', 'enabled', '--trust', '--workspace', str(cwd),
-                '--output-format', 'json']
-        if model:
-            argv += ['--model', f'{model}[effort={effort}]' if effort and '[' not in model else model]
+        # cursor（Grok Build CLIのagent。旧Cursor CLIの --print／--mode ask は無い）: planモードは読取り専用。プロンプトはstdinで渡す
+        argv = [exe, '-p', '--output-format', 'json', '--permission-mode', 'plan', '--sandbox', 'enabled',
+                '--cwd', str(cwd)]
+        argv += ['--model', model] if model else []
+        argv += ['--effort', effort] if effort else []
         return argv, prompt
 
     def final_text(self, stdout: str, out_file: Path) -> str:
@@ -87,8 +87,8 @@ ADAPTERS = {
                      ('--sandbox', '--output-last-message', '--ephemeral'),
                      'npm install -g @openai/codex（または brew install codex）'),
     'cursor': Adapter('cursor', 'agent', ('--help',),
-                      ('--print', '--mode', '--sandbox', '--trust', '--workspace', '--output-format'),
-                      'curl https://cursor.com/install -fsS | bash のあと agent login'),
+                      ('--single', '--permission-mode', '--sandbox', '--cwd', '--output-format'),
+                      'Grok Build CLI（grok／agent）を導入し、agent login でサインインしてください'),
     'claude': Adapter('claude', 'claude', ('--help',),
                       ('--print', '--tools', '--permission-mode', '--output-format'),
                       'npm install -g @anthropic-ai/claude-code'),
