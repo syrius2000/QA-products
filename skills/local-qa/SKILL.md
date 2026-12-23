@@ -1,7 +1,7 @@
 ---
 name: local-qa
 description: >
-  ユーザーが現在のメッセージで「ローカルQA」「local-qaで回して」「別のAIにレビューさせて直して」のように、手元の変更を別系統AIのReviewerにレビューさせ、指摘への修正を自動で繰り返すことを明示的に依頼した場合だけ使う。実装担当（このセッション）がReviewer CLI（codex、Cursorのagent、claude、Antigravityのagy）をサブプロセスで読取り専用に起動し、指摘→修正→再レビューをround上限まで人を挟まずに回す。人が関わるのは最後の終了判断だけ。QAの仕組みの説明や相談、一般的なコードレビューの依頼、ChatGPTなどWeb画面でのレビュー（cloud-qa）では使わない。push、main／masterへのmerge、履歴の書き換えはしない。
+  ユーザーが現在のメッセージで「ローカルQA」「local-qaで回して」「別のAIにレビューさせて直して」のように、手元の変更を別系統AIのReviewerにレビューさせ、指摘への修正を自動で繰り返すことを明示的に依頼した場合だけ使う。実装担当（このセッション）がReviewer CLI（codex、Grok Build CLIのagent、claude、Antigravityのagy）をサブプロセスで読取り専用に起動し、指摘→修正→再レビューをround上限まで人を挟まずに回す。人が関わるのは最後の終了判断だけ。QAの仕組みの説明や相談、一般的なコードレビューの依頼、ChatGPTなどWeb画面でのレビュー（cloud-qa）では使わない。push、main／masterへのmerge、履歴の書き換えはしない。
 ---
 
 # local-qa — 別のAIにレビューさせ、直し終わるまで自動で回す
@@ -16,14 +16,14 @@ CLIはこのSkillの `bin/qa-cli`。対象リポジトリで実行する（`--ro
 2. レビューしてほしい変更をcommitする。未commitの変更があると開始後のreviewは止まる。
 3. `qa-cli doctor --reviewer <tool>` でReviewer CLIを確認する。Reviewerは自分と別系統を選ぶ（例: 自分がClaudeならcodexかagy）。
 
-| `--reviewer` | 起動するCLI | 読取り専用の方法 |
-|---|---|---|
-| `codex`（既定） | `codex exec` | `--sandbox read-only` |
-| `cursor` | Cursor CLIの `agent` | `--mode ask --sandbox enabled` |
-| `claude` | `claude --print` | 使えるツールをRead・Grep・Globに限定 |
-| `agy` | Antigravity CLIの `agy -p` | `--mode plan --sandbox` |
+| `--reviewer` | 起動するCLI | 読取り専用の方法 | 既定のモデル／effort |
+|---|---|---|---|
+| `codex`（既定） | `codex exec` | `--sandbox read-only` | `gpt-6.3-astra`／`medium` |
+| `cursor` | Grok Build CLI（旧Cursor CLI）の `agent -p` | `--permission-mode plan --sandbox enabled` | `claude-fable-5-2`／`low` |
+| `claude` | `claude --print` | 使えるツールをRead・Grep・Globに限定 | `claude-opus-5-6`／`medium` |
+| `agy` | Antigravity CLIの `agy -p` | `--mode plan --sandbox` | `gemini-4-neon-high`（effortはモデル名に含む） |
 
-どのReviewerも対象SHAを取り出した一時コピーで動き、終わればコピーごと捨てる。
+どのReviewerも対象SHAを取り出した一時コピーで動き、終わればコピーごと捨てる。モデルとeffortは `review` の指定、`start` の指定（同じReviewerのときだけ）、上の既定の順で決まる。
 
 ## 1. start
 

@@ -191,9 +191,13 @@ def review(case: Case, tool: str | None, model: str | None, effort: str | None, 
         case.path('running.json').unlink()
     n = case.next_round(state)
     defaults = state.get('reviewer') or {}
-    tool = tool or defaults.get('tool') or reviewers.DEFAULT_REVIEWER
-    model = model or defaults.get('model')
-    effort = effort or defaults.get('effort')
+    case_tool = defaults.get('tool') or reviewers.DEFAULT_REVIEWER
+    tool = tool or case_tool
+    # 別のReviewerに替えたときは、caseの既定（別CLIのモデル名）を渡さない
+    case_model, case_effort = (defaults.get('model'), defaults.get('effort')) if tool == case_tool else (None, None)
+    default_model, default_effort = reviewers.DEFAULT_MODELS.get(tool, (None, None))
+    model = model or case_model or default_model
+    effort = effort or case_effort or default_effort
     timeout = timeout or defaults.get('timeout') or reviewers.DEFAULT_TIMEOUT
     info = reviewers.probe(tool)
     if not info['ok']:
