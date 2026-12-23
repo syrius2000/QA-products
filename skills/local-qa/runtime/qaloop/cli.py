@@ -41,7 +41,8 @@ def parser() -> argparse.ArgumentParser:
 
     q = sub.add_parser('request', help='[クラウド] Webに貼る依頼書を作る')
     q.add_argument('name')
-    q.add_argument('--paths', nargs='+', help='差分を載せるpathを限定する')
+    q.add_argument('--paths', nargs='+', help='対象pathを限定する')
+    q.add_argument('--reference-only', action='store_true', help='差分本文を載せず、GitHub上のbase/head SHA参照だけで依頼書を作る')
 
     i = sub.add_parser('ingest', help='[クラウド] 返答（JSONを含む全文）を取り込む')
     i.add_argument('name')
@@ -70,7 +71,7 @@ def execute(a) -> tuple[dict, int]:
         result = ops.review(case, a.reviewer, a.model, a.effort, a.timeout)
         return result, (EXIT_REVIEW if result['status'] == 'invalid' else EXIT_OK)
     if a.op == 'request':
-        return ops.request(case, a.paths), EXIT_OK
+        return ops.request(case, a.paths, a.reference_only), EXIT_OK
     if a.op == 'ingest':
         result = ops.ingest(case, a.source, a.reviewer_label)
         return result, (EXIT_REVIEW if result['status'] == 'invalid' else EXIT_OK)
@@ -101,6 +102,8 @@ def render(op: str, r: dict) -> str:
         out += [f'  - {e}' for e in r['errors']]
         if op == 'ingest':
             out += ['', 'Reviewerへ送る修正依頼:', r['fix_request']]
+    elif op in ('review', 'ingest') and r.get('status') == 'not_reviewed':
+        out.append(f'round {r["round"]} は未レビューとして扱いました: {r["reply"]}')
     elif op in ('review', 'ingest'):
         out.append(f'round {r["round"]}: Gate {r["gate"]}（要修正 {len(r["blocking"])} 件: {", ".join(r["blocking"]) or "なし"}'
                    f'、未解決 {len(r["open"])} 件）')
@@ -121,8 +124,17 @@ def render(op: str, r: dict) -> str:
             run = r['running']
             out.append(f'Reviewer実行中: {run["tool"]} pid {run["pid"]}（{"稼働中" if run["alive"] else "停止"}、開始 {run["started_at"]}）')
             out += ['  ' + line for line in run['log_tail']]
+        if r.get('current_head_sha'):
+            out.append(f'現在HEAD: {r["current_head_sha"][:10]} / レビュー済み最新SHA: {(r.get("reviewed_head_sha") or "なし")[:10] if r.get("reviewed_head_sha") else "なし"}')
+            out.append(f'現在のレビュー状態: {r["current_review_status"]}')
         if r.get('last_invalid') and not r.get('closed'):
-            out.append(f'直近の不適合: round {r["last_invalid"]["round"]} {"; ".join(r["last_invalid"]["errors"])[:300]}')
+            last = r['last_invalid']
+            if last.get('kind') == 'not_reviewed':
+                out.append(f'直近の未レビュー: round {last["round"]} {last.get("summary", "理由なし")[:300]}')
+                if last.get('reply'):
+                    out.append(f'  返答原文: {last["reply"]}')
+            elif last.get('errors'):
+                out.append(f'直近の不適合: round {last["round"]} {"; ".join(last["errors"])[:300]}')
         if r.get('closed'):
             out.append(f'終了: {r["closed"]["at"]} 最終Gate {r["closed"]["final_gate"]}')
     elif op == 'close':

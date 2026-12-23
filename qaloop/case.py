@@ -9,6 +9,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 QA_DIR = '.qa'
 STATE_SCHEMA = 'qaloop-state/1'
@@ -98,6 +99,46 @@ def resolve(root: Path, ref: str) -> str:
     return sha
 
 
+def remote_url(root: Path, name: str = 'origin') -> str:
+    return git(root, 'remote', 'get-url', name, check=False).strip()
+
+
+def github_repo(root: Path, name: str = 'origin') -> str:
+    url = remote_url(root, name)
+    if not url:
+        raise QAError(f'remote {name} がありません', 'GitHubを参照するには origin を設定してください')
+    if url.startswith('git@github.com:'):
+        path = url.split(':', 1)[1]
+    else:
+        parsed = urlparse(url)
+        if parsed.netloc != 'github.com':
+            raise QAError(f'GitHubのremoteではありません: {url}', 'reference-only は GitHub の origin remote があるリポジトリで使ってください')
+        path = parsed.path.lstrip('/')
+    repo = path[:-4] if path.endswith('.git') else path
+    if repo.count('/') != 1:
+        raise QAError(f'GitHubのリポジトリ名を判定できません: {url}', 'owner/repo を判定できる origin URL を設定してください')
+    return repo
+
+
+def compare_url(root: Path, base: str, head: str) -> str:
+    return f'https://github.com/{github_repo(root)}/compare/{base}...{head}'
+
+
+def has_remote_commit(root: Path, sha: str, remote: str = 'origin') -> bool:
+    refs = git(root, 'for-each-ref', '--format=%(refname)', f'refs/remotes/{remote}', check=False)
+    remote_refs = [line.strip() for line in refs.splitlines() if line.strip()]
+    if not remote_refs:
+        return False
+    out = git(root, 'branch', '-r', '--contains', sha, check=False)
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    return bool(lines) and any(line.startswith(f'{remote}/') for line in lines)
+
+
+def is_ancestor(root: Path, base: str, head: str) -> bool:
+    proc = subprocess.run(['git', 'merge-base', '--is-ancestor', base, head], cwd=root)
+    return proc.returncode == 0
+
+
 def write_text(path: Path, text: str) -> None:
     """途中で壊れないよう一時ファイル経由で書く。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -177,11 +218,27 @@ class Case:
             'base_sha': base_sha, 'criteria_sha256': sha256_text(text), 'max_rounds': rounds,
             'reviewer': reviewer or {}, 'created_at': now(), 'rounds': [], 'pending': None,
             'attempts': [], 'closed': None,
+            'request_mode': 'diff' if mode == 'cloud' else None,
+            'reviewed_head_sha': None,
         }
         self.save(state)
         return state
 
     # ---- round の前提 ----
+    def reviewed_head(self, state: dict) -> str | None:
+        return state.get('reviewed_head_sha') or (state['rounds'][-1]['head_sha'] if state.get('rounds') else None)
+
+    def current_review_status(self, state: dict) -> str:
+        reviewed = self.reviewed_head(state)
+        current = head_sha(self.root)
+        if not reviewed:
+            return 'NOT_REVIEWED' if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only' else 'NONE'
+        if reviewed != current:
+            return 'NOT_REVIEWED' if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only' else 'NONE'
+        if state.get('rounds') and state['rounds'][-1]['head_sha'] == reviewed:
+            return state['rounds'][-1]['gate']
+        return 'NOT_REVIEWED' if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only' else 'NONE'
+
     def next_round(self, state: dict) -> int:
         """次のroundを始めてよいか確認し、round番号を返す。"""
         if state.get('closed'):
@@ -190,7 +247,11 @@ class Case:
             raise QAError('criteria.md が開始後に書き換えられています', '基準を変えるなら新しいcase名で start し直してください')
         rounds = state['rounds']
         if rounds and rounds[-1]['gate'] == 'PASS':
-            raise QAError('既にGate PASSです', f'人の終了判断を close {self.name} --decision "<発言の原文>" で記録してください')
+            if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only':
+                if self.reviewed_head(state) == head_sha(self.root):
+                    raise QAError('既にGate PASSです', f'人の終了判断を close {self.name} --decision "<発言の原文>" で記録してください')
+            else:
+                raise QAError('既にGate PASSです', f'人の終了判断を close {self.name} --decision "<発言の原文>" で記録してください')
         if len(rounds) >= state['max_rounds']:
             raise QAError(f'round上限（{state["max_rounds"]}）に達しました',
                           f'r{len(rounds)}_review.md を人に見せ、close {self.name} --decision "<発言の原文>" で終了判断を記録してください')

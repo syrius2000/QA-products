@@ -56,17 +56,29 @@ def git(cwd: Path, *args: str) -> str:
 
 def make_repo(tmp: Path) -> Path:
     repo = tmp / 'repo'
+    bare = tmp / 'origin.git'
     repo.mkdir()
     git(repo, 'init', '-q', '-b', 'main')
     git(repo, 'config', 'user.name', 'test')
     git(repo, 'config', 'user.email', 'test@example.invalid')
+    git(repo, 'remote', 'add', 'origin', 'https://github.com/example/qa-products-dummy.git')
     (repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n', encoding='utf-8')
     (repo / 'spec.md').write_text('- add は2数の和を返す\n- sub は差を返す\n', encoding='utf-8')
     git(repo, 'add', '.')
     git(repo, 'commit', '-q', '-m', 'init')
+    git(bare.parent, 'init', '--bare', '-q', str(bare))
+    git(repo, 'remote', 'set-url', 'origin', str(bare))
+    git(repo, 'push', '-q', '-u', 'origin', 'main')
+    git(repo, 'remote', 'set-url', 'origin', 'https://github.com/example/qa-products-dummy.git')
+    git(repo, 'fetch', '-q', str(bare), 'refs/heads/main:refs/remotes/origin/main')
     git(repo, 'switch', '-q', '-c', 'feature')
     (repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return b - a\n', encoding='utf-8')
     git(repo, 'commit', '-qam', 'add sub')
+    git(repo, 'remote', 'set-url', 'origin', str(bare))
+    git(repo, 'push', '-q', '-u', 'origin', 'feature')
+    git(repo, 'remote', 'set-url', 'origin', 'https://github.com/example/qa-products-dummy.git')
+    git(repo, 'fetch', '-q', str(bare), 'refs/heads/main:refs/remotes/origin/main')
+    git(repo, 'fetch', '-q', str(bare), 'refs/heads/feature:refs/remotes/origin/feature')
     return repo
 
 

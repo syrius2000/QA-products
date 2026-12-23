@@ -38,6 +38,15 @@ class ReplyTest(unittest.TestCase):
                             previous=[], responses={}, diff_stat='1 file', diff='+```\n+code\n+```')
         self.assertIn('````diff', text)
 
+    def test_reference_only_prompt_has_no_diff(self):
+        text = prompt.build(name='n', round_no=1, mode='cloud', base='a' * 40, head='b' * 40, criteria='c',
+                            previous=[], responses={}, request_mode='reference-only', repo='example/repo',
+                            branch='feature', compare_url='https://github.com/example/repo/compare/a...b',
+                            paths=['docs/example.md'])
+        self.assertIn('Compare URL', text)
+        self.assertIn('example/repo', text)
+        self.assertNotIn('## 差分', text)
+
 
 class RepositoryTest(unittest.TestCase):
     def test_runtime_copies_are_in_sync(self):

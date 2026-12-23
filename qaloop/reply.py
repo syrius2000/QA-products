@@ -8,7 +8,9 @@ SEVERITIES = ('high', 'medium', 'low')
 BLOCKING = ('high', 'medium')
 STATUSES = ('new', 'resolved', 'unresolved', 'withdrawn')
 OPEN = ('new', 'unresolved')
+REVIEW_STATUSES = ('reviewed', 'not_reviewed')
 ID_RE = re.compile(r'^F-\d{3}$')
+SHA40_RE = re.compile(r'^[0-9a-f]{40}$')
 RESPONSE_KINDS = ('修正済み', '反論', '見送り')
 PLACEHOLDER = '（ここに書く）'
 
@@ -40,17 +42,48 @@ def extract_json(text: str) -> dict:
     raise ValueError('返答に findings を含むJSONがありません')
 
 
-def validate(data: dict, head_sha: str, previous: list[dict], known_ids: set[str]) -> list[str]:
+def validate(data: dict, head_sha: str, previous: list[dict], known_ids: set[str], *,
+             request_mode: str = 'diff', base_sha: str = '') -> list[str]:
     """契約違反の一覧を返す（空なら適合）。"""
     errors: list[str] = []
     got = str(data.get('head_sha', '')).strip().lower()
-    if len(got) < 7 or not head_sha.startswith(got):
-        errors.append(f'head_sha が依頼の対象SHA {head_sha} と一致しません（返答: {got or "なし"}）')
+    if request_mode == 'reference-only':
+        review_status = data.get('review_status')
+        if review_status not in REVIEW_STATUSES:
+            errors.append(f'review_status は {"/".join(REVIEW_STATUSES)} のいずれかにしてください')
+        got_base = str(data.get('base_sha', '')).strip().lower()
+        if not SHA40_RE.match(got_base) or got_base != base_sha:
+            errors.append(f'base_sha が依頼の基準SHA {base_sha} と一致しません（返答: {got_base or "なし"}）')
+        if not SHA40_RE.match(got) or got != head_sha:
+            errors.append(f'head_sha が依頼の対象SHA {head_sha} と一致しません（返答: {got or "なし"}）')
+        evidence = data.get('access_evidence')
+        if not isinstance(evidence, dict):
+            errors.append('access_evidence がオブジェクトではありません')
+        else:
+            compared = evidence.get('compared')
+            if not isinstance(compared, bool):
+                errors.append('access_evidence.compared は true/false にしてください')
+            paths = evidence.get('reviewed_paths')
+            if not isinstance(paths, list) or any(not isinstance(p, str) or not p.strip() for p in paths):
+                errors.append('access_evidence.reviewed_paths は空文字列を含まない文字列の配列にしてください')
+            if review_status == 'reviewed' and (not paths):
+                errors.append('review_status が reviewed のとき access_evidence.reviewed_paths は1件以上必要です')
+            if review_status == 'reviewed' and compared is not True:
+                errors.append('review_status が reviewed のとき access_evidence.compared は true でなければなりません')
+            if review_status == 'not_reviewed' and compared is not False:
+                errors.append('review_status が not_reviewed のとき access_evidence.compared は false でなければなりません')
+    else:
+        if len(got) < 7 or not head_sha.startswith(got):
+            errors.append(f'head_sha が依頼の対象SHA {head_sha} と一致しません（返答: {got or "なし"}）')
     if not isinstance(data.get('summary'), str) or not data['summary'].strip():
         errors.append('summary（全体所見）がありません')
     findings = data.get('findings')
     if not isinstance(findings, list):
         return errors + ['findings が配列ではありません']
+    if request_mode == 'reference-only' and data.get('review_status') == 'not_reviewed':
+        if findings:
+            errors.append('not_reviewed のとき findings は空配列にしてください')
+        return errors
     seen: set[str] = set()
     rejudged: set[str] = set()
     prev_ids = {f['id'] for f in previous}
