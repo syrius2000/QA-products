@@ -9,15 +9,12 @@ __pycache__/
 **/.mypy_cache/
 .ruff_cache/
 **/.ruff_cache/
-# ローカル開発用Agent Skill（OpenSpecを含む）
+# ローカル開発用Agent Skill
 # 必要時にSkill配布元からinit・再配置するため、Gitでは追跡しない
 /.agents/
 
 # macOSのメタデータ
 .DS_Store
-
-# 個人用カレンダー
-garmin_live.ics
 
 # Claude Codeローカル設定
 /.claude/

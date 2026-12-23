@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""正本 qaloop/ を各Skillの runtime/qaloop/ へコピーする。--check は差分の有無だけを調べる。
+"""正本 skills/local-qa/runtime/qaloop/ を cloud-qa の runtime/qaloop/ へコピーする。--check は差分の有無だけを調べる。
 
 Skillはディレクトリごと ~/.claude/skills などへコピーして単独で使えるよう、runtimeを同梱する。
-編集するのは常にリポジトリ直下の qaloop/ だけにし、このスクリプトで同期する。
+編集するのは常に skills/local-qa/runtime/qaloop/ だけにし、このスクリプトで cloud-qa へ同期する。
 """
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'qaloop'
-SKILLS = ('local-qa', 'cloud-qa')
+SOURCE = ROOT / 'skills' / 'local-qa' / 'runtime' / 'qaloop'
+SKILLS = ('cloud-qa',)
 
 
 def source_files() -> list[Path]:
@@ -59,7 +59,7 @@ def main() -> int:
         print('同期済み' if not problems else 'python3 scripts/sync_runtime.py で同期してください')
         return 1 if problems else 0
     sync()
-    print('skills/*/runtime/qaloop を正本から更新しました')
+    print('skills/cloud-qa/runtime/qaloop を正本（local-qa）から更新しました')
     return 0
 
 

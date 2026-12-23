@@ -68,7 +68,7 @@ class RepositoryTest(unittest.TestCase):
 
     def test_stdlib_only(self):
         allowed = set(sys.stdlib_module_names) | {'qaloop'}
-        for path in (ROOT / 'qaloop').glob('*.py'):
+        for path in (ROOT / 'skills' / 'local-qa' / 'runtime' / 'qaloop').glob('*.py'):
             for mod in re.findall(r'^(?:from|import) ([a-zA-Z_]+)', path.read_text(encoding='utf-8'), flags=re.M):
                 self.assertIn(mod, allowed, f'{path.name}: {mod}')
 

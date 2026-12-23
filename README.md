@@ -65,15 +65,20 @@ $Q request chapter5 --reference-only --paths chapters_revised/ch05.md docs/gloss
 
 ## 開発
 
-`qaloop/` が正本です。編集したら各Skillへコピーしてからテストします。
+共通runtimeの正本は `skills/local-qa/runtime/qaloop/` です。編集したら cloud-qa へコピーしてからテストします。
 
 ```bash
-python3 scripts/sync_runtime.py           # qaloop/ → skills/*/runtime/qaloop/
+python3 scripts/sync_runtime.py           # local-qa → cloud-qa の runtime/qaloop/
 python3 -m pytest tests -q                # または python3 -m unittest discover -s tests
 ```
 
-仕様は [openspec/](openspec/) で管理します。現行の仕様は `openspec/specs/` の `qa-loop-core`、`local-qa`、`cloud-qa` の3つです。動作を変えるときは `openspec/changes/<id>/` にchangeを作り、完了したら `openspec/changes/archive/` へ移して `openspec/specs/` を更新します。2026-12-12の整理は [simplify-to-two-qa-flows](openspec/changes/archive/2026-12-12-simplify-to-two-qa-flows/proposal.md) として記録しています。
+動作を変えるときは、先にその動作を確かめるテストを `tests/` に足してから直します。
 
 ## 以前の仕組み
 
-2026-12-12までの Quality Loop（Skill 6つと9工程の正式case）は [archives/legacy-20261212/](archives/legacy-20261212/README.md) に、Git履歴を保ったまま移しました。旧capabilityの仕様は `openspec/changes/archive/` の各changeに残っています。経緯は [docs/Archives/](docs/Archives/README.md) から辿れます。Productivity-Skillリポジトリへの同期は退役しました。
+2026-12-12までの Quality Loop（Skill 6つ）、OpenSpecの仕様と変更記録、旧runtime `qaloop/`、経緯の記録（`archives/`、`docs/Archives/`）は、2026-12-23に削除しました。Gitの履歴には残っていて、削除直前の main にタグ `pre-cleanup-20261223` を付けてあります。必要になったら次で取り出せます。
+
+```bash
+git fetch origin --tags
+git checkout pre-cleanup-20261223 -- openspec          # archives、docs、qaloop も同じ形で
+```
