@@ -146,7 +146,7 @@ def close(case: Case, decision: str) -> dict:
     reviewed = case.reviewed_head(state)
     if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only':
         final_gate = case.current_review_status(state)
-        open_ids = last['open'] if (last and reviewed == current) else []
+        open_ids = last['open'] if last else []
     else:
         final_gate = last['gate'] if last else 'NONE'
         open_ids = last['open'] if last else []
@@ -158,7 +158,8 @@ def close(case: Case, decision: str) -> dict:
              f'- 基準SHA: `{state["base_sha"]}`', f'- レビュー済み最新SHA: `{state["closed"].get("reviewed_head_sha") or "なし"}`',
              f'- 終了時HEAD: `{state["closed"]["head_sha"]}`',
              f'- 終了時の現在レビュー状態: {state["closed"]["current_review_status"]}',
-             f'- 最終Gate: {state["closed"]["final_gate"]}', f'- 終了時の未解決指摘: {", ".join(state["closed"]["open"]) or "なし"}',
+             f'- 最終Gate: {state["closed"]["final_gate"]}',
+             f'- レビュー済みSHA時点の未解決指摘: {", ".join(state["closed"]["open"]) or "なし"}',
              f'- 終了日時: {state["closed"]["at"]}', '', '## 人の終了判断（原文）', '', decision.strip(), '',
              '## round', '', '| round | 対象SHA | Reviewer | Gate | 要修正 | 未解決 |', '|---|---|---|---|---|---|']
     for r in state['rounds']:

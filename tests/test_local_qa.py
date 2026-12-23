@@ -176,7 +176,7 @@ class LocalLoopTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         summary = self.e.qa('sub', 'summary.md').read_text()
         self.assertIn('最終Gate: FAIL', summary)
-        self.assertIn('終了時の未解決指摘: F-001', summary)
+        self.assertIn('レビュー済みSHA時点の未解決指摘: F-001', summary)
 
     def test_close_after_pass_and_commit_keeps_pass_for_local(self):
         self.start()

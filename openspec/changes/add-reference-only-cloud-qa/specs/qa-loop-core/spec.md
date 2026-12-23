@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 止める条件と終了判断の記録
-システムは、Gate PASS、またはround上限に達した時点で新しいroundを始めてはならない（MUST NOT）。ただし cloud の reference-only mode では、Gate PASS 後に HEAD が進んだ場合、current head は未レビューとして扱い、別の round を始められなければならない（MAY）。`qa-cli close <name> --decision "<発言>"` は、人の発言を原文のまま `summary.md` と `state.json` に記録しなければならない（MUST）。local-qa と cloud diff mode の `close` は最後の round の Gate と未解決指摘を最終結果として記録しなければならない（MUST）。空の発言や終了済みのcaseへのcloseは受け付けてはならない（MUST NOT）。`qa-cli status` は状態、各roundの結果、次の操作を表示しなければならない（MUST）。
+システムは、Gate PASS、またはround上限に達した時点で新しいroundを始めてはならない（MUST NOT）。ただし cloud の reference-only mode では、Gate PASS 後に HEAD が進んだ場合、current head は未レビューとして扱い、別の round を始めてもよい（MAY）。`qa-cli close <name> --decision "<発言>"` は、人の発言を原文のまま `summary.md` と `state.json` に記録しなければならない（MUST）。local-qa と cloud diff mode の `close` は最後の round の Gate と未解決指摘を最終結果として記録しなければならない（MUST）。空の発言や終了済みのcaseへのcloseは受け付けてはならない（MUST NOT）。`qa-cli status` は状態、各roundの結果、次の操作を表示しなければならない（MUST）。
 
 #### Scenario: round上限に達した
 - **WHEN** round数が上限に達した後に次のroundを実行する

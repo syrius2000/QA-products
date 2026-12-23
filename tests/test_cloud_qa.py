@@ -157,6 +157,10 @@ class CloudLoopTest(unittest.TestCase):
         self.assertEqual(code, 0, status)
         self.assertEqual(status['current_review_status'], 'NOT_REVIEWED')
         self.assertEqual(status['reviewed_head_sha'], head1)
+        code, closed = self.e.json('close', 'sub', '--decision', 'ここで終了', skill='cloud-qa')
+        self.assertEqual(code, 0, closed)
+        summary = self.e.qa('sub', 'summary.md').read_text()
+        self.assertIn('レビュー済みSHA時点の未解決指摘: F-001', summary)
 
     def test_reference_only_uses_last_reviewed_head_as_base(self):
         base = git(self.e.repo, 'merge-base', 'HEAD', 'origin/main')
