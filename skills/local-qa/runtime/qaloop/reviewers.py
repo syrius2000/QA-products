@@ -17,6 +17,23 @@ from pathlib import Path
 
 DEFAULT_REVIEWER = 'codex'
 DEFAULT_TIMEOUT = 1200
+# (model, effort)。agy は effort をモデル名に含むので None
+DEFAULT_MODELS = {
+    'codex': ('gpt-6.3-astra', 'medium'),
+    'agy': ('gemini-4-neon-high', None),
+    'cursor': ('claude-fable-5-2', 'low'),
+    'claude': ('claude-opus-5-6', 'medium'),
+}
+
+
+def _result_obj(stdout: str):
+    """claude は verbose 設定時にイベントの配列を返すので、type=result の要素を取り出す。"""
+    data = json.loads(stdout)
+    if isinstance(data, list):
+        results = [d for d in data if isinstance(d, dict) and d.get('type') == 'result']
+        dicts = results or [d for d in data if isinstance(d, dict)]
+        return dicts[-1] if dicts else {}
+    return data
 
 
 @dataclass(frozen=True)
@@ -59,7 +76,7 @@ class Adapter:
     def final_text(self, stdout: str, out_file: Path) -> str:
         if self.name == 'codex':
             return out_file.read_text(encoding='utf-8') if out_file.exists() else ''
-        data = json.loads(stdout)
+        data = _result_obj(stdout)
         if self.name == 'agy':
             if data.get('status') != 'SUCCESS':
                 raise ValueError(f'agyが {data.get("status")} を返しました: {str(data.get("error", ""))[:500]}')
@@ -76,7 +93,7 @@ class Adapter:
         if self.name in ('cursor', 'agy'):
             return 'CLI既定'
         try:
-            usage = json.loads(stdout).get('modelUsage')
+            usage = _result_obj(stdout).get('modelUsage')
         except (json.JSONDecodeError, AttributeError):
             return 'unknown'
         return ', '.join(usage) if isinstance(usage, dict) and usage else 'unknown'

@@ -124,6 +124,47 @@ class LocalLoopTest(unittest.TestCase):
         for old in ('--print', '--mode', '--trust', '--workspace'):
             self.assertNotIn(old, argv)
 
+    def review_argv(self, *extra):
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub', *extra)
+        self.assertEqual((code, out.get('gate')), (0, 'PASS'), out)
+        return json.loads((self.e.state / 'argv.json').read_text())
+
+    def assert_model(self, argv, model, effort, effort_flag='--effort'):
+        self.assertEqual(argv[argv.index('--model') + 1], model)
+        if effort is None:
+            self.assertNotIn('--effort', argv)
+            self.assertFalse(any(a.startswith('model_reasoning_effort=') for a in argv))
+        elif effort_flag == '-c':
+            self.assertIn(f'model_reasoning_effort={effort}', argv)
+        else:
+            self.assertEqual(argv[argv.index('--effort') + 1], effort)
+
+    def test_default_models_per_reviewer(self):
+        cases = {'codex': ('gpt-6.3-astra', 'medium', '-c'), 'agy': ('gemini-4-neon-high', None, '--effort'),
+                 'cursor': ('claude-fable-5-2', 'low', '--effort'), 'claude': ('claude-opus-5-6', 'medium', '--effort')}
+        for tool, (model, effort, flag) in cases.items():
+            with self.subTest(tool=tool):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', tool)
+                self.assert_model(self.review_argv(), model, effort, flag)
+                state = json.loads(self.e.qa('sub', 'state.json').read_text())
+                self.assertIn(model, state['rounds'][0]['reviewer'])
+
+    def test_case_model_overrides_default(self):
+        self.start('--reviewer', 'cursor', '--model', 'grok-x')
+        self.assert_model(self.review_argv(), 'grok-x', 'low')
+
+    def test_switching_reviewer_drops_case_model(self):
+        self.start('--reviewer', 'cursor', '--model', 'grok-x', '--effort', 'high')
+        self.assert_model(self.review_argv('--reviewer', 'agy'), 'gemini-4-neon-high', None)
+
+    def test_claude_array_output(self):
+        self.start('--reviewer', 'claude')
+        self.e.env['FAKE_ARRAY'] = '1'
+        self.assert_model(self.review_argv(), 'claude-opus-5-6', 'medium')
+
     def test_reviewer_writes_are_discarded(self):
         self.start('--reviewer', 'claude')
         self.e.env['FAKE_TOUCH'] = '1'

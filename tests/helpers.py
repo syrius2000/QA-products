@@ -39,6 +39,9 @@ if name == 'codex':
     Path(out).write_text('前置き\n```json\n' + reply + '\n```\n')
 elif name == 'agy':
     print(json.dumps({'status': 'SUCCESS', 'response': reply}))
+elif os.environ.get('FAKE_ARRAY'):
+    print(json.dumps([{'type': 'system', 'subtype': 'init'},
+                      {'type': 'result', 'result': reply, 'is_error': False, 'modelUsage': {'claude-opus-5-6': {}}}]))
 else:
     print(json.dumps({'result': reply, 'is_error': False}))
 '''

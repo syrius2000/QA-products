@@ -16,14 +16,14 @@ CLIはこのSkillの `bin/qa-cli`。対象リポジトリで実行する（`--ro
 2. レビューしてほしい変更をcommitする。未commitの変更があると開始後のreviewは止まる。
 3. `qa-cli doctor --reviewer <tool>` でReviewer CLIを確認する。Reviewerは自分と別系統を選ぶ（例: 自分がClaudeならcodexかagy）。
 
-| `--reviewer` | 起動するCLI | 読取り専用の方法 |
-|---|---|---|
-| `codex`（既定） | `codex exec` | `--sandbox read-only` |
-| `cursor` | Grok Build CLI（旧Cursor CLI）の `agent -p` | `--permission-mode plan --sandbox enabled` |
-| `claude` | `claude --print` | 使えるツールをRead・Grep・Globに限定 |
-| `agy` | Antigravity CLIの `agy -p` | `--mode plan --sandbox` |
+| `--reviewer` | 起動するCLI | 読取り専用の方法 | 既定のモデル／effort |
+|---|---|---|---|
+| `codex`（既定） | `codex exec` | `--sandbox read-only` | `gpt-6.3-astra`／`medium` |
+| `cursor` | Grok Build CLI（旧Cursor CLI）の `agent -p` | `--permission-mode plan --sandbox enabled` | `claude-fable-5-2`／`low` |
+| `claude` | `claude --print` | 使えるツールをRead・Grep・Globに限定 | `claude-opus-5-6`／`medium` |
+| `agy` | Antigravity CLIの `agy -p` | `--mode plan --sandbox` | `gemini-4-neon-high`（effortはモデル名に含む） |
 
-どのReviewerも対象SHAを取り出した一時コピーで動き、終わればコピーごと捨てる。
+どのReviewerも対象SHAを取り出した一時コピーで動き、終わればコピーごと捨てる。モデルとeffortは `review` の指定、`start` の指定（同じReviewerのときだけ）、上の既定の順で決まる。
 
 ## 1. start
 
