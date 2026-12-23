@@ -232,12 +232,12 @@ class Case:
         reviewed = self.reviewed_head(state)
         current = head_sha(self.root)
         if not reviewed:
-            return 'NOT_REVIEWED'
+            return 'NOT_REVIEWED' if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only' else 'NONE'
         if reviewed != current:
-            return 'NOT_REVIEWED'
+            return 'NOT_REVIEWED' if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only' else 'NONE'
         if state.get('rounds') and state['rounds'][-1]['head_sha'] == reviewed:
             return state['rounds'][-1]['gate']
-        return 'NOT_REVIEWED'
+        return 'NOT_REVIEWED' if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only' else 'NONE'
 
     def next_round(self, state: dict) -> int:
         """次のroundを始めてよいか確認し、round番号を返す。"""

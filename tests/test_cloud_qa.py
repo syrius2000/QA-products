@@ -59,6 +59,8 @@ class CloudLoopTest(unittest.TestCase):
         text2 = self.e.qa('sub', 'r2_request.md').read_text()
         self.assertIn('a - b に修正', text2)
         self.assertIn('F-001', text2)
+        self.assertIn('[high] calc.py:5', text2)
+        self.assertIn('sub が逆順の差を返す', text2)
 
         head2 = git(self.e.repo, 'rev-parse', 'HEAD')
         reply_file = self.e.tmp / 'reply.md'
@@ -107,11 +109,11 @@ class CloudLoopTest(unittest.TestCase):
         self.assertIn(head, text)
         self.assertIn('`calc.py`', text)
         self.assertNotIn('+    return b - a', text)
-        self.assertNotIn('sub は a - b を返す', text)
+        self.assertIn('sub は a - b を返す', text)
 
         code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
                                 stdin=reference_reply(base, head, [], review_status='not_reviewed', compared=False,
-                                                      summary='閲覧できませんでした'))
+                                                      reviewed_paths=[], summary='閲覧できませんでした'))
         self.assertEqual(code, 0, out)
         self.assertEqual(out['status'], 'not_reviewed')
         status_code, status = self.e.json('status', 'sub', skill='cloud-qa')
@@ -187,7 +189,7 @@ class CloudLoopTest(unittest.TestCase):
         self.assertEqual(code, 0, req)
         code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
                                 stdin=reference_reply(base, head, [], review_status='not_reviewed', compared=False,
-                                                      summary='権限がありませんでした'))
+                                                      reviewed_paths=[], summary='権限がありませんでした'))
         self.assertEqual(code, 0, out)
         proc = self.e.cli('status', 'sub', skill='cloud-qa')
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

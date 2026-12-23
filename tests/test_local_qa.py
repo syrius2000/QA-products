@@ -152,6 +152,7 @@ class LocalLoopTest(unittest.TestCase):
         proc = self.e.cli('status', 'sub')
         self.assertEqual(proc.returncode, 0)
         self.assertIn('次の操作: review sub', proc.stdout)
+        self.assertIn('現在のレビュー状態: NONE', proc.stdout)
 
 
 if __name__ == '__main__':

@@ -52,10 +52,11 @@ def _previous_section(previous: list[dict], responses: dict, *, reference_only: 
         return ''
     lines = ['## 前回の未解決指摘と実装担当の回答', '']
     if reference_only:
-        lines += ['前回の自由記述本文は載せません。各IDの再判定と、実装担当の対応種別だけを確認してください。', '']
+        lines += ['前回の自由記述本文は載せません。各IDの再判定と、最小限の要約だけを確認してください。', '']
         for f in previous:
             answer = responses.get(f['id'], {})
-            lines += [f'- {f["id"]}: 前回 status の再判定が必要 / 実装担当の対応 = {answer.get("kind") or "回答なし"}']
+            summary = f['problem'].strip().replace('\n', ' ')[:120]
+            lines += [f'- {f["id"]} [{f["severity"]}] {f["location"]}: {summary} / 実装担当の対応 = {answer.get("kind") or "回答なし"}']
         lines.append('')
         return '\n'.join(lines)
     lines += ['実装担当の回答は主張であり、事実かどうかは対象SHAで確かめてください。', '']
@@ -91,12 +92,7 @@ def build(*, name: str, round_no: int, mode: str, base: str, head: str, criteria
     else:
         target = ('- 下の「差分」が対象です。リポジトリに直接アクセスできる場合は対象SHAのファイルも読んで構いません。\n'
                   '- 差分だけでは判断できない点は、推測で埋めずに problem へ「確認できない」と書いてください。')
-    criteria_section = ['## 受入基準', '', criteria.strip(), ''] if request_mode != 'reference-only' else [
-        '## 受入基準', '',
-        '- 受入基準の本文はこの依頼書に転載しません。承認済みのリポジトリ上で、対象SHA時点の関連文書を直接参照してください。',
-        '- この依頼書に書かれた固定SHA・対象path・OpenSpec/README/SKILL の更新内容との整合を確認してください。',
-        ''
-    ]
+    criteria_section = ['## 受入基準', '', criteria.strip(), '']
     parts = [
         f'# QAレビュー依頼 {name} round {round_no}', '',
         'あなたは独立したReviewerです。実装担当とは別のAIとして変更をレビューし、指摘だけを返してください。'
@@ -114,6 +110,7 @@ def build(*, name: str, round_no: int, mode: str, base: str, head: str, criteria
         rules = RULES + ('\n- review_status: reviewed（実際に base/head を比較して確認した）または not_reviewed（閲覧不能・確認不能）にしてください。'
                          '\n- reference-only では base_sha と head_sha に依頼の40桁SHAをそのまま返してください。短縮しないでください。'
                          '\n- access_evidence.compared は実際に比較できたら true、できなければ false にしてください。'
+                         '\n- reviewed のとき access_evidence.reviewed_paths は1件以上必要です。not_reviewed のときは空配列でも構いません。'
                          '\n- not_reviewed のときは findings を空配列にし、summary に確認できなかった理由を書いてください。')
     parts += [
         '## 返答の形式', '',
