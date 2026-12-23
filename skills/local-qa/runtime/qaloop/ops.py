@@ -144,11 +144,15 @@ def close(case: Case, decision: str) -> dict:
     last = state['rounds'][-1] if state['rounds'] else None
     current = head_sha(case.root)
     reviewed = case.reviewed_head(state)
-    final_gate = case.current_review_status(state)
+    if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only':
+        final_gate = case.current_review_status(state)
+        open_ids = last['open'] if (last and reviewed == current) else []
+    else:
+        final_gate = last['gate'] if last else 'NONE'
+        open_ids = last['open'] if last else []
     state['closed'] = {'decision': decision, 'at': now(), 'final_gate': final_gate,
-                       'open': last['open'] if (last and reviewed == current) else [],
-                       'head_sha': current, 'reviewed_head_sha': reviewed,
-                       'current_review_status': final_gate}
+                       'open': open_ids, 'head_sha': current, 'reviewed_head_sha': reviewed,
+                       'current_review_status': case.current_review_status(state)}
     case.save(state)
     lines = [f'# QA結果 {case.name}', '', f'- 方式: {"ローカルQA" if state["mode"] == "local" else "クラウドQA"}',
              f'- 基準SHA: `{state["base_sha"]}`', f'- レビュー済み最新SHA: `{state["closed"].get("reviewed_head_sha") or "なし"}`',

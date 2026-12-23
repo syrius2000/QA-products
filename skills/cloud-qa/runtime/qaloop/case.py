@@ -246,8 +246,12 @@ class Case:
         if sha256_text(self.criteria()) != state['criteria_sha256']:
             raise QAError('criteria.md が開始後に書き換えられています', '基準を変えるなら新しいcase名で start し直してください')
         rounds = state['rounds']
-        if rounds and rounds[-1]['gate'] == 'PASS' and self.reviewed_head(state) == head_sha(self.root):
-            raise QAError('既にGate PASSです', f'人の終了判断を close {self.name} --decision "<発言の原文>" で記録してください')
+        if rounds and rounds[-1]['gate'] == 'PASS':
+            if state.get('mode') == 'cloud' and state.get('request_mode') == 'reference-only':
+                if self.reviewed_head(state) == head_sha(self.root):
+                    raise QAError('既にGate PASSです', f'人の終了判断を close {self.name} --decision "<発言の原文>" で記録してください')
+            else:
+                raise QAError('既にGate PASSです', f'人の終了判断を close {self.name} --decision "<発言の原文>" で記録してください')
         if len(rounds) >= state['max_rounds']:
             raise QAError(f'round上限（{state["max_rounds"]}）に達しました',
                           f'r{len(rounds)}_review.md を人に見せ、close {self.name} --decision "<発言の原文>" で終了判断を記録してください')

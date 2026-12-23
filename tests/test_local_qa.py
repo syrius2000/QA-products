@@ -154,6 +154,42 @@ class LocalLoopTest(unittest.TestCase):
         self.assertIn('次の操作: review sub', proc.stdout)
         self.assertIn('現在のレビュー状態: NONE', proc.stdout)
 
+    def test_pass_then_commit_still_stops_local_review(self):
+        self.start()
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['gate']), (0, 'PASS'))
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n# comment\n')
+        git(self.e.repo, 'commit', '-qam', 'after pass')
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual(code, 2)
+        self.assertIn('既にGate PASSです', out['message'])
+
+    def test_close_after_fail_keeps_last_round_gate(self):
+        self.start()
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': 'x', 'findings': [finding('F-001')]})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['gate']), (0, 'FAIL'))
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n# keep failing\n')
+        git(self.e.repo, 'commit', '-qam', 'after fail')
+        code, out = self.e.json('close', 'sub', '--decision', 'ここで終了')
+        self.assertEqual(code, 0, out)
+        summary = self.e.qa('sub', 'summary.md').read_text()
+        self.assertIn('最終Gate: FAIL', summary)
+        self.assertIn('終了時の未解決指摘: F-001', summary)
+
+    def test_close_after_pass_and_commit_keeps_pass_for_local(self):
+        self.start()
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['gate']), (0, 'PASS'))
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n# post pass\n')
+        git(self.e.repo, 'commit', '-qam', 'after pass')
+        code, out = self.e.json('close', 'sub', '--decision', '終了')
+        self.assertEqual(code, 0, out)
+        summary = self.e.qa('sub', 'summary.md').read_text()
+        self.assertIn('最終Gate: PASS', summary)
+
 
 if __name__ == '__main__':
     unittest.main()

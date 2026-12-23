@@ -26,7 +26,7 @@ qa-cli start <name> --mode cloud --criteria <受入基準のファイル> [--goa
 ## 2. 依頼書を作って人に渡す
 
 1. `qa-cli request <name> [--paths <path>...] [--reference-only]` で `.qa/<name>/r<N>_request.md` を作る。通常は受入基準、対象SHA、差分、返答形式（JSON）が入る。差分が長いときは `--paths` で絞る。
-2. GitHub上の許可済みPrivateリポジトリを、base/head の完全SHAで直接読ませたいときは `--reference-only` を付ける。この場合、依頼書には `owner/repo`、compare URL、40桁SHA、対象path、返答契約だけを載せ、差分本文は載せない。`origin` が GitHub を向いており、base/head が origin 側に存在することが前提。
+2. GitHub上の許可済みPrivateリポジトリを、base/head の完全SHAで直接読ませたいときは `--reference-only` を付ける。この場合、依頼書には `owner/repo`、compare URL、40桁SHA、対象path、受入基準本文、前回未解決指摘の要約、返答契約だけを載せ、差分本文は載せない。`origin` が GitHub を向いており、base/head が origin 側に存在することが前提。
 3. 人に「このファイルの中身をChatGPTに貼ってください（長ければファイルとして添付）。返答は全文をそのままここに貼ってください」と伝える。新しいチャットでも同じチャットでもよい。
 
 ## 3. 返答を取り込む

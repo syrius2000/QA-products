@@ -195,6 +195,18 @@ class CloudLoopTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn('直近の未レビュー', proc.stdout)
 
+    def test_pass_then_commit_still_stops_diff_mode_request(self):
+        head = git(self.e.repo, 'rev-parse', 'HEAD')
+        code, req = self.e.json('request', 'sub', skill='cloud-qa')
+        self.assertEqual(code, 0, req)
+        code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa', stdin=chat_reply(head, []))
+        self.assertEqual((code, out['gate']), (0, 'PASS'))
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n# after pass\n')
+        git(self.e.repo, 'commit', '-qam', 'after pass')
+        code, out = self.e.json('request', 'sub', skill='cloud-qa')
+        self.assertEqual(code, 2)
+        self.assertIn('既にGate PASSです', out['message'])
+
 
 if __name__ == '__main__':
     unittest.main()

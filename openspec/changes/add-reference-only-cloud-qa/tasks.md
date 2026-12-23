@@ -17,7 +17,7 @@
 5. Follow-up from cloud QA
    - [x] reference-only 依頼書に受入基準の本文を載せる
    - [x] 前回指摘欄に id / severity / location / problem の要約を載せる
-   - [x] spec delta を追加し、tasks を更新する
+   - [x] spec delta を MODIFIED Requirements に整理し、tasks を更新する
    - [x] `NOT_REVIEWED` の表示を cloud reference-only に限定する
    - [x] `not_reviewed` では `reviewed_paths: []` を許容する
    - [ ] 低優先の F-007 / F-008 は別対応とする
