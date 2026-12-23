@@ -47,11 +47,18 @@ def _longest_backticks(text: str) -> int:
     return longest
 
 
-def _previous_section(previous: list[dict], responses: dict) -> str:
+def _previous_section(previous: list[dict], responses: dict, *, reference_only: bool = False) -> str:
     if not previous:
         return ''
-    lines = ['## 前回の未解決指摘と実装担当の回答', '',
-             '実装担当の回答は主張であり、事実かどうかは対象SHAで確かめてください。', '']
+    lines = ['## 前回の未解決指摘と実装担当の回答', '']
+    if reference_only:
+        lines += ['前回の自由記述本文は載せません。各IDの再判定と、実装担当の対応種別だけを確認してください。', '']
+        for f in previous:
+            answer = responses.get(f['id'], {})
+            lines += [f'- {f["id"]}: 前回 status の再判定が必要 / 実装担当の対応 = {answer.get("kind") or "回答なし"}']
+        lines.append('')
+        return '\n'.join(lines)
+    lines += ['実装担当の回答は主張であり、事実かどうかは対象SHAで確かめてください。', '']
     for f in previous:
         answer = responses.get(f['id'], {})
         lines += [f'### {f["id"]} [{f["severity"]}] {f["location"]}', '',
@@ -84,14 +91,20 @@ def build(*, name: str, round_no: int, mode: str, base: str, head: str, criteria
     else:
         target = ('- 下の「差分」が対象です。リポジトリに直接アクセスできる場合は対象SHAのファイルも読んで構いません。\n'
                   '- 差分だけでは判断できない点は、推測で埋めずに problem へ「確認できない」と書いてください。')
+    criteria_section = ['## 受入基準', '', criteria.strip(), ''] if request_mode != 'reference-only' else [
+        '## 受入基準', '',
+        '- 受入基準の本文はこの依頼書に転載しません。承認済みのリポジトリ上で、対象SHA時点の関連文書を直接参照してください。',
+        '- この依頼書に書かれた固定SHA・対象path・OpenSpec/README/SKILL の更新内容との整合を確認してください。',
+        ''
+    ]
     parts = [
         f'# QAレビュー依頼 {name} round {round_no}', '',
         'あなたは独立したReviewerです。実装担当とは別のAIとして変更をレビューし、指摘だけを返してください。'
         'コードの修正は実装担当が行います。', '',
         '## 対象', '', f'- 基準SHA: `{base}`', f'- 対象SHA: `{head}`', target, '',
-        '## 受入基準', '', criteria.strip(), '',
+        *criteria_section,
     ]
-    prev = _previous_section(previous, responses)
+    prev = _previous_section(previous, responses, reference_only=(request_mode == 'reference-only'))
     if prev:
         parts += [prev, '']
     reply_example = REPLY_EXAMPLE

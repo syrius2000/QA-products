@@ -124,8 +124,15 @@ def render(op: str, r: dict) -> str:
             run = r['running']
             out.append(f'Reviewer実行中: {run["tool"]} pid {run["pid"]}（{"稼働中" if run["alive"] else "停止"}、開始 {run["started_at"]}）')
             out += ['  ' + line for line in run['log_tail']]
+        if r.get('current_head_sha'):
+            out.append(f'現在HEAD: {r["current_head_sha"][:10]} / レビュー済み最新SHA: {(r.get("reviewed_head_sha") or "なし")[:10] if r.get("reviewed_head_sha") else "なし"}')
+            out.append(f'現在のレビュー状態: {r["current_review_status"]}')
         if r.get('last_invalid') and not r.get('closed'):
-            out.append(f'直近の不適合: round {r["last_invalid"]["round"]} {"; ".join(r["last_invalid"]["errors"])[:300]}')
+            last = r['last_invalid']
+            if last.get('kind') == 'not_reviewed':
+                out.append(f'直近の未レビュー: round {last["round"]} {last.get("summary", "理由なし")[:300]}')
+            elif last.get('errors'):
+                out.append(f'直近の不適合: round {last["round"]} {"; ".join(last["errors"])[:300]}')
         if r.get('closed'):
             out.append(f'終了: {r["closed"]["at"]} 最終Gate {r["closed"]["final_gate"]}')
     elif op == 'close':

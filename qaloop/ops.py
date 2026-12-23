@@ -46,24 +46,24 @@ def _record(case: Case, state: dict, round_no: int, head: str, raw: str, reviewe
     """返答を検証してroundとして記録する。不適合ならroundを消費せず理由を返す。"""
     previous = case.previous_findings(state)
     known = case.known_ids(state)
+    pending = state.get('pending') or {}
     write_text(case.path(f'r{round_no}_reply.txt'), raw)
     try:
         data = reply.extract_json(raw)
-        pending = state.get('pending') or {}
         errors = reply.validate(data, head, previous, known,
                                 request_mode=pending.get('request_mode', state.get('request_mode') or 'diff'),
                                 base_sha=pending.get('base_sha', state.get('base_sha', '')))
     except ValueError as exc:
         data, errors = None, [str(exc)]
     if errors:
-        state['attempts'].append({'round': round_no, 'at': now(), 'reviewer': reviewer_label, 'errors': errors})
+        state['attempts'].append({'round': round_no, 'at': now(), 'reviewer': reviewer_label, 'kind': 'invalid', 'errors': errors})
         case.save(state)
         return {'status': 'invalid', 'round': round_no, 'errors': errors, 'reply': case.rel(f'r{round_no}_reply.txt'),
                 'fix_request': reply.fix_request(errors)}
     request_mode = pending.get('request_mode', state.get('request_mode') or 'diff')
     if request_mode == 'reference-only' and data.get('review_status') == 'not_reviewed':
         state['attempts'].append({'round': round_no, 'at': now(), 'reviewer': reviewer_label,
-                                  'review_status': 'not_reviewed', 'summary': data['summary']})
+                                  'kind': 'not_reviewed', 'review_status': 'not_reviewed', 'summary': data['summary']})
         case.save(state)
         return {'status': 'not_reviewed', 'round': round_no, 'reply': case.rel(f'r{round_no}_reply.txt'),
                 'message': 'Reviewer は対象を確認できず、この round は未レビューとして扱いました',
@@ -124,9 +124,12 @@ def status(case: Case) -> dict:
         log = case.path(info['log'])
         tail = log.read_text(encoding='utf-8', errors='replace').splitlines()[-15:] if log.exists() else []
         running = {**info, 'alive': alive, 'log_tail': tail}
+    current = head_sha(case.root)
+    reviewed = case.reviewed_head(state)
     return {'status': 'ok', 'name': case.name, 'mode': state['mode'], 'base_sha': state['base_sha'],
             'max_rounds': state['max_rounds'], 'rounds': state['rounds'], 'pending': state.get('pending'),
-            'request_mode': state.get('request_mode') or 'diff', 'reviewed_head_sha': state.get('reviewed_head_sha'),
+            'request_mode': state.get('request_mode') or 'diff', 'reviewed_head_sha': reviewed,
+            'current_head_sha': current, 'current_review_status': case.current_review_status(state),
             'last_invalid': state['attempts'][-1] if state['attempts'] else None,
             'closed': state.get('closed'), 'running': running, 'next': _next_action(case, state)}
 
@@ -140,13 +143,17 @@ def close(case: Case, decision: str) -> dict:
         raise QAError('終了判断が空です', '人の発言を原文のまま --decision に渡してください')
     last = state['rounds'][-1] if state['rounds'] else None
     current = head_sha(case.root)
-    reviewed = state.get('reviewed_head_sha')
-    state['closed'] = {'decision': decision, 'at': now(), 'final_gate': last['gate'] if last else 'NONE',
-                       'open': last['open'] if last else [], 'head_sha': current, 'reviewed_head_sha': reviewed}
+    reviewed = case.reviewed_head(state)
+    final_gate = case.current_review_status(state)
+    state['closed'] = {'decision': decision, 'at': now(), 'final_gate': final_gate,
+                       'open': last['open'] if (last and reviewed == current) else [],
+                       'head_sha': current, 'reviewed_head_sha': reviewed,
+                       'current_review_status': final_gate}
     case.save(state)
     lines = [f'# QA結果 {case.name}', '', f'- 方式: {"ローカルQA" if state["mode"] == "local" else "クラウドQA"}',
              f'- 基準SHA: `{state["base_sha"]}`', f'- レビュー済み最新SHA: `{state["closed"].get("reviewed_head_sha") or "なし"}`',
              f'- 終了時HEAD: `{state["closed"]["head_sha"]}`',
+             f'- 終了時の現在レビュー状態: {state["closed"]["current_review_status"]}',
              f'- 最終Gate: {state["closed"]["final_gate"]}', f'- 終了時の未解決指摘: {", ".join(state["closed"]["open"]) or "なし"}',
              f'- 終了日時: {state["closed"]["at"]}', '', '## 人の終了判断（原文）', '', decision.strip(), '',
              '## round', '', '| round | 対象SHA | Reviewer | Gate | 要修正 | 未解決 |', '|---|---|---|---|---|---|']
@@ -243,14 +250,15 @@ def request(case: Case, paths: list[str] | None, reference_only: bool = False) -
     n = case.next_round(state)
     head = head_sha(case.root)
     request_mode = 'reference-only' if (reference_only or state.get('request_mode') == 'reference-only') else 'diff'
+    effective_base = case.reviewed_head(state) or state['base_sha']
     if request_mode == 'reference-only':
-        if not is_ancestor(case.root, state['base_sha'], head):
+        if not is_ancestor(case.root, effective_base, head):
             raise QAError('base_sha が head_sha の祖先ではありません', 'reference-only では二点差分と compare 範囲が一致する必要があります')
-        if not has_remote_commit(case.root, state['base_sha']) or not has_remote_commit(case.root, head):
-            raise QAError('base/head のいずれかが origin にありません', '未pushのSHAは reference-only で依頼できません。必要なら push してから再実行してください')
+        if not has_remote_commit(case.root, effective_base) or not has_remote_commit(case.root, head):
+            raise QAError('base/head のいずれかが origin にあると確認できません', '未pushや stale な remote 情報の可能性があります。fetch/push 後に再実行してください')
         repo = github_repo(case.root)
-        cmp = compare_url(case.root, state['base_sha'], head)
-        text = prompt_mod.build(name=case.name, round_no=n, mode='cloud', base=state['base_sha'], head=head,
+        cmp = compare_url(case.root, effective_base, head)
+        text = prompt_mod.build(name=case.name, round_no=n, mode='cloud', base=effective_base, head=head,
                                 criteria=case.criteria(), previous=case.previous_findings(state),
                                 responses=case.responses(state), known_ids=case.known_ids(state),
                                 request_mode=request_mode, repo=repo, branch=state['branch'], compare_url=cmp,
@@ -270,9 +278,9 @@ def request(case: Case, paths: list[str] | None, reference_only: bool = False) -
     filename = f'r{n}_request.md'
     write_text(case.path(filename), text)
     state['request_mode'] = request_mode
-    state['pending'] = {'round': n, 'head_sha': head, 'base_sha': state['base_sha'], 'request': case.rel(filename), 'at': now(),
-                        'request_mode': request_mode, 'paths': paths or [], 'reviewed_head_sha_at_request': state.get('reviewed_head_sha'),
-                        **meta}
+    state['pending'] = {'round': n, 'head_sha': head, 'base_sha': effective_base if request_mode == 'reference-only' else state['base_sha'],
+                        'request': case.rel(filename), 'at': now(), 'request_mode': request_mode, 'paths': paths or [],
+                        'reviewed_head_sha_at_request': case.reviewed_head(state), **meta}
     case.save(state)
     return {'status': 'ok', 'round': n, 'request': case.rel(filename), 'chars': len(text), 'truncated': truncated,
             'request_mode': request_mode,

@@ -125,8 +125,13 @@ def compare_url(root: Path, base: str, head: str) -> str:
 
 
 def has_remote_commit(root: Path, sha: str, remote: str = 'origin') -> bool:
+    refs = git(root, 'for-each-ref', '--format=%(refname)', f'refs/remotes/{remote}', check=False)
+    remote_refs = [line.strip() for line in refs.splitlines() if line.strip()]
+    if not remote_refs:
+        return False
     out = git(root, 'branch', '-r', '--contains', sha, check=False)
-    return any(line.strip().startswith(f'{remote}/') for line in out.splitlines())
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    return bool(lines) and any(line.startswith(f'{remote}/') for line in lines)
 
 
 def is_ancestor(root: Path, base: str, head: str) -> bool:
@@ -220,6 +225,20 @@ class Case:
         return state
 
     # ---- round の前提 ----
+    def reviewed_head(self, state: dict) -> str | None:
+        return state.get('reviewed_head_sha') or (state['rounds'][-1]['head_sha'] if state.get('rounds') else None)
+
+    def current_review_status(self, state: dict) -> str:
+        reviewed = self.reviewed_head(state)
+        current = head_sha(self.root)
+        if not reviewed:
+            return 'NOT_REVIEWED'
+        if reviewed != current:
+            return 'NOT_REVIEWED'
+        if state.get('rounds') and state['rounds'][-1]['head_sha'] == reviewed:
+            return state['rounds'][-1]['gate']
+        return 'NOT_REVIEWED'
+
     def next_round(self, state: dict) -> int:
         """次のroundを始めてよいか確認し、round番号を返す。"""
         if state.get('closed'):
@@ -227,7 +246,7 @@ class Case:
         if sha256_text(self.criteria()) != state['criteria_sha256']:
             raise QAError('criteria.md が開始後に書き換えられています', '基準を変えるなら新しいcase名で start し直してください')
         rounds = state['rounds']
-        if rounds and rounds[-1]['gate'] == 'PASS':
+        if rounds and rounds[-1]['gate'] == 'PASS' and self.reviewed_head(state) == head_sha(self.root):
             raise QAError('既にGate PASSです', f'人の終了判断を close {self.name} --decision "<発言の原文>" で記録してください')
         if len(rounds) >= state['max_rounds']:
             raise QAError(f'round上限（{state["max_rounds"]}）に達しました',

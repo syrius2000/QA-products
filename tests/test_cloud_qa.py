@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from helpers import Env, finding, git
+from helpers import Env, finding, git, run
 
 
 def chat_reply(head: str, findings: list, summary: str = '所見') -> str:
@@ -107,6 +107,7 @@ class CloudLoopTest(unittest.TestCase):
         self.assertIn(head, text)
         self.assertIn('`calc.py`', text)
         self.assertNotIn('+    return b - a', text)
+        self.assertNotIn('sub は a - b を返す', text)
 
         code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
                                 stdin=reference_reply(base, head, [], review_status='not_reviewed', compared=False,
@@ -117,6 +118,11 @@ class CloudLoopTest(unittest.TestCase):
         self.assertEqual(status_code, 0)
         self.assertEqual(status['pending']['round'], 1)
         self.assertEqual(status['reviewed_head_sha'], None)
+
+        code, bad = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                                stdin=reference_reply(base, head, [], compared=False, reviewed_paths=['calc.py']))
+        self.assertEqual(code, 3, bad)
+        self.assertIn('review_status が reviewed のとき', ' '.join(bad['errors']))
 
         code, ok = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
                                stdin=reference_reply(base, head, [finding('F-001')], reviewed_paths=['calc.py']))
@@ -145,6 +151,47 @@ class CloudLoopTest(unittest.TestCase):
                                 stdin=reference_reply(base, head1, [finding('F-001')], reviewed_paths=['calc.py']))
         self.assertEqual(code, 0, out)
         self.assertIn('HEADが進んでいます', out['warning'])
+        code, status = self.e.json('status', 'sub', skill='cloud-qa')
+        self.assertEqual(code, 0, status)
+        self.assertEqual(status['current_review_status'], 'NOT_REVIEWED')
+        self.assertEqual(status['reviewed_head_sha'], head1)
+
+    def test_reference_only_uses_last_reviewed_head_as_base(self):
+        base = git(self.e.repo, 'merge-base', 'HEAD', 'origin/main')
+        head1 = git(self.e.repo, 'rev-parse', 'HEAD')
+        code, req = self.e.json('request', 'sub', '--reference-only', skill='cloud-qa')
+        self.assertEqual(code, 0, req)
+        code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                                stdin=reference_reply(base, head1, [finding('F-001')], reviewed_paths=['calc.py']))
+        self.assertEqual(code, 0, out)
+        path = self.e.qa('sub', 'r1_response.md')
+        path.write_text(path.read_text().replace('（ここに書く）', '修正済み'))
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n')
+        git(self.e.repo, 'commit', '-qam', 'fix sub')
+        head2 = git(self.e.repo, 'rev-parse', 'HEAD')
+        git(self.e.repo, 'remote', 'set-url', 'origin', str(self.e.tmp / 'origin.git'))
+        git(self.e.repo, 'push', '-q', 'origin', 'feature')
+        git(self.e.repo, 'remote', 'set-url', 'origin', 'https://github.com/example/qa-products-dummy.git')
+        git(self.e.repo, 'fetch', '-q', str(self.e.tmp / 'origin.git'), 'refs/heads/feature:refs/remotes/origin/feature')
+        code, req2 = self.e.json('request', 'sub', '--reference-only', skill='cloud-qa')
+        self.assertEqual(code, 0, req2)
+        self.assertEqual(req2['request_mode'], 'reference-only')
+        state = json.loads(self.e.qa('sub', 'state.json').read_text())
+        self.assertEqual(state['pending']['base_sha'], head1)
+        self.assertEqual(state['pending']['head_sha'], head2)
+
+    def test_status_text_after_not_reviewed(self):
+        base = git(self.e.repo, 'merge-base', 'HEAD', 'origin/main')
+        head = git(self.e.repo, 'rev-parse', 'HEAD')
+        code, req = self.e.json('request', 'sub', '--reference-only', skill='cloud-qa')
+        self.assertEqual(code, 0, req)
+        code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                                stdin=reference_reply(base, head, [], review_status='not_reviewed', compared=False,
+                                                      summary='権限がありませんでした'))
+        self.assertEqual(code, 0, out)
+        proc = self.e.cli('status', 'sub', skill='cloud-qa')
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn('直近の未レビュー', proc.stdout)
 
 
 if __name__ == '__main__':

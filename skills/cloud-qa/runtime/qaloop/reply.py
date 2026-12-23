@@ -60,11 +60,18 @@ def validate(data: dict, head_sha: str, previous: list[dict], known_ids: set[str
         if not isinstance(evidence, dict):
             errors.append('access_evidence がオブジェクトではありません')
         else:
-            if not isinstance(evidence.get('compared'), bool):
+            compared = evidence.get('compared')
+            if not isinstance(compared, bool):
                 errors.append('access_evidence.compared は true/false にしてください')
             paths = evidence.get('reviewed_paths')
             if not isinstance(paths, list) or any(not isinstance(p, str) or not p.strip() for p in paths):
-                errors.append('access_evidence.reviewed_paths は文字列の配列にしてください')
+                errors.append('access_evidence.reviewed_paths は空でない文字列の配列にしてください')
+            elif not paths:
+                errors.append('access_evidence.reviewed_paths は1件以上必要です')
+            if review_status == 'reviewed' and compared is not True:
+                errors.append('review_status が reviewed のとき access_evidence.compared は true でなければなりません')
+            if review_status == 'not_reviewed' and compared is not False:
+                errors.append('review_status が not_reviewed のとき access_evidence.compared は false でなければなりません')
     else:
         if len(got) < 7 or not head_sha.startswith(got):
             errors.append(f'head_sha が依頼の対象SHA {head_sha} と一致しません（返答: {got or "なし"}）')
