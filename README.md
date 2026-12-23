@@ -45,6 +45,15 @@ $Q ingest add-auth reply.md # ChatGPTの返答全文を保存して取り込む
 $Q close add-auth --decision "<人の発言をそのまま>"
 ```
 
+GitHub上の許可済みPrivateリポジトリを、base/head の完全SHAで直接参照させたい場合は `request --reference-only` を使います。
+
+```bash
+$Q start chapter5 --mode cloud --criteria docs/acceptance.md
+$Q request chapter5 --reference-only --paths chapters_revised/ch05.md docs/glossary.md
+```
+
+このモードでは依頼書に差分本文を載せません。GitHub の `owner/repo`、compare URL、40桁SHA、対象path、返答契約だけを載せます。`origin` が GitHub を向いており、base/head の両SHAが origin 側に存在し、base が head の祖先であることが前提です。閲覧できなかった返答は `review_status: "not_reviewed"` として取り込み、PASS扱いにしません。
+
 ## 判定のしかた
 
 - Reviewerは指摘ごとに `high`／`medium`／`low` を付けます。high と medium が残っていれば Gate `FAIL`、なければ `PASS` です。low は提案で、直すかどうかは任意です。

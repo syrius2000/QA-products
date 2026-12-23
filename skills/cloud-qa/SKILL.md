@@ -25,8 +25,9 @@ qa-cli start <name> --mode cloud --criteria <受入基準のファイル> [--goa
 
 ## 2. 依頼書を作って人に渡す
 
-1. `qa-cli request <name> [--paths <path>...]` で `.qa/<name>/r<N>_request.md` を作る。受入基準、対象SHA、差分、返答形式（JSON）が入っている。差分が長いときは `--paths` で絞る。
-2. 人に「このファイルの中身をChatGPTに貼ってください（長ければファイルとして添付）。返答は全文をそのままここに貼ってください」と伝える。新しいチャットでも同じチャットでもよい。
+1. `qa-cli request <name> [--paths <path>...] [--reference-only]` で `.qa/<name>/r<N>_request.md` を作る。通常は受入基準、対象SHA、差分、返答形式（JSON）が入る。差分が長いときは `--paths` で絞る。
+2. GitHub上の許可済みPrivateリポジトリを、base/head の完全SHAで直接読ませたいときは `--reference-only` を付ける。この場合、依頼書には `owner/repo`、compare URL、40桁SHA、対象path、返答契約だけを載せ、差分本文は載せない。`origin` が GitHub を向いており、base/head が origin 側に存在することが前提。
+3. 人に「このファイルの中身をChatGPTに貼ってください（長ければファイルとして添付）。返答は全文をそのままここに貼ってください」と伝える。新しいチャットでも同じチャットでもよい。
 
 ## 3. 返答を取り込む
 
@@ -46,5 +47,7 @@ qa-cli start <name> --mode cloud --criteria <受入基準のファイル> [--goa
 - 返答の本文を書き換えたり、自分で作った返答を取り込んだりしない。
 - `.qa/<name>/` の `criteria.md` とReviewerの記録を書き換えない。
 - 回答に、していない修正や実行していない検証を書かない。
-- 依頼書には差分がそのまま入る。社外に出せないコードや秘密情報が含まれていないか、人に渡す前に確かめるよう伝える。
+- 通常依頼書には差分がそのまま入る。社外に出せないコードや秘密情報が含まれていないか、人に渡す前に確かめるよう伝える。
+- `--reference-only` でも、接続先AIが GitHub 上の本文を読めばそのサービスでのデータ処理は発生する。Private repo と SHA 指定だけで機密性が保証されるわけではない。認可されたサービス・権限・機密条件を人に確認してもらう。
+- `review_status: "not_reviewed"` の返答は未レビューであり、PASS扱いにしない。同じ依頼書のまま再試行できる。
 - push、main／masterへのmerge、force-push、`.qa/` のcommitは、人が求めた場合だけ行う。

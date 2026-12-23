@@ -41,7 +41,8 @@ def parser() -> argparse.ArgumentParser:
 
     q = sub.add_parser('request', help='[クラウド] Webに貼る依頼書を作る')
     q.add_argument('name')
-    q.add_argument('--paths', nargs='+', help='差分を載せるpathを限定する')
+    q.add_argument('--paths', nargs='+', help='対象pathを限定する')
+    q.add_argument('--reference-only', action='store_true', help='差分本文を載せず、GitHub上のbase/head SHA参照だけで依頼書を作る')
 
     i = sub.add_parser('ingest', help='[クラウド] 返答（JSONを含む全文）を取り込む')
     i.add_argument('name')
@@ -70,7 +71,7 @@ def execute(a) -> tuple[dict, int]:
         result = ops.review(case, a.reviewer, a.model, a.effort, a.timeout)
         return result, (EXIT_REVIEW if result['status'] == 'invalid' else EXIT_OK)
     if a.op == 'request':
-        return ops.request(case, a.paths), EXIT_OK
+        return ops.request(case, a.paths, a.reference_only), EXIT_OK
     if a.op == 'ingest':
         result = ops.ingest(case, a.source, a.reviewer_label)
         return result, (EXIT_REVIEW if result['status'] == 'invalid' else EXIT_OK)
@@ -101,6 +102,8 @@ def render(op: str, r: dict) -> str:
         out += [f'  - {e}' for e in r['errors']]
         if op == 'ingest':
             out += ['', 'Reviewerへ送る修正依頼:', r['fix_request']]
+    elif op in ('review', 'ingest') and r.get('status') == 'not_reviewed':
+        out.append(f'round {r["round"]} は未レビューとして扱いました: {r["reply"]}')
     elif op in ('review', 'ingest'):
         out.append(f'round {r["round"]}: Gate {r["gate"]}（要修正 {len(r["blocking"])} 件: {", ".join(r["blocking"]) or "なし"}'
                    f'、未解決 {len(r["open"])} 件）')

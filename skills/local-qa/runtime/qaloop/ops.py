@@ -9,7 +9,19 @@ from pathlib import Path
 
 from . import prompt as prompt_mod
 from . import reply, reviewers
-from .case import EXIT_REVIEW, Case, QAError, git, head_sha, now, write_text
+from .case import (
+    EXIT_REVIEW,
+    Case,
+    QAError,
+    compare_url,
+    git,
+    github_repo,
+    has_remote_commit,
+    head_sha,
+    is_ancestor,
+    now,
+    write_text,
+)
 
 
 # ---------- 共通 ----------
@@ -37,7 +49,10 @@ def _record(case: Case, state: dict, round_no: int, head: str, raw: str, reviewe
     write_text(case.path(f'r{round_no}_reply.txt'), raw)
     try:
         data = reply.extract_json(raw)
-        errors = reply.validate(data, head, previous, known)
+        pending = state.get('pending') or {}
+        errors = reply.validate(data, head, previous, known,
+                                request_mode=pending.get('request_mode', state.get('request_mode') or 'diff'),
+                                base_sha=pending.get('base_sha', state.get('base_sha', '')))
     except ValueError as exc:
         data, errors = None, [str(exc)]
     if errors:
@@ -45,8 +60,19 @@ def _record(case: Case, state: dict, round_no: int, head: str, raw: str, reviewe
         case.save(state)
         return {'status': 'invalid', 'round': round_no, 'errors': errors, 'reply': case.rel(f'r{round_no}_reply.txt'),
                 'fix_request': reply.fix_request(errors)}
+    request_mode = pending.get('request_mode', state.get('request_mode') or 'diff')
+    if request_mode == 'reference-only' and data.get('review_status') == 'not_reviewed':
+        state['attempts'].append({'round': round_no, 'at': now(), 'reviewer': reviewer_label,
+                                  'review_status': 'not_reviewed', 'summary': data['summary']})
+        case.save(state)
+        return {'status': 'not_reviewed', 'round': round_no, 'reply': case.rel(f'r{round_no}_reply.txt'),
+                'message': 'Reviewer は対象を確認できず、この round は未レビューとして扱いました',
+                'next': 'アクセス条件を確認し、同じ依頼書に対する返答をもう一度 ingest してください'}
     findings = [{k: f.get(k, '') for k in ('id', 'severity', 'status', 'location', 'problem', 'fix')} for f in data['findings']]
     clean = {'head_sha': head, 'summary': data['summary'], 'findings': findings}
+    if request_mode == 'reference-only':
+        clean.update({'review_status': data['review_status'], 'base_sha': data['base_sha'],
+                      'access_evidence': data['access_evidence']})
     result = reply.gate(findings)
     rounds = state['rounds']
     stall = bool(rounds) and result['gate'] == 'FAIL' and len(result['blocking']) >= len(rounds[-1]['blocking'])
@@ -59,6 +85,7 @@ def _record(case: Case, state: dict, round_no: int, head: str, raw: str, reviewe
                    'blocking': result['blocking'], 'reviewer': reviewer_label, 'prompt': prompt_file,
                    'stall': stall, 'at': now()})
     state['pending'] = None
+    state['reviewed_head_sha'] = head
     case.save(state)
     return {'status': 'ok', 'round': round_no, **result, 'stall': stall,
             'review': case.rel(f'r{round_no}_review.md'),
@@ -99,6 +126,7 @@ def status(case: Case) -> dict:
         running = {**info, 'alive': alive, 'log_tail': tail}
     return {'status': 'ok', 'name': case.name, 'mode': state['mode'], 'base_sha': state['base_sha'],
             'max_rounds': state['max_rounds'], 'rounds': state['rounds'], 'pending': state.get('pending'),
+            'request_mode': state.get('request_mode') or 'diff', 'reviewed_head_sha': state.get('reviewed_head_sha'),
             'last_invalid': state['attempts'][-1] if state['attempts'] else None,
             'closed': state.get('closed'), 'running': running, 'next': _next_action(case, state)}
 
@@ -111,11 +139,14 @@ def close(case: Case, decision: str) -> dict:
     if not decision or not decision.strip():
         raise QAError('終了判断が空です', '人の発言を原文のまま --decision に渡してください')
     last = state['rounds'][-1] if state['rounds'] else None
+    current = head_sha(case.root)
+    reviewed = state.get('reviewed_head_sha')
     state['closed'] = {'decision': decision, 'at': now(), 'final_gate': last['gate'] if last else 'NONE',
-                       'open': last['open'] if last else [], 'head_sha': head_sha(case.root)}
+                       'open': last['open'] if last else [], 'head_sha': current, 'reviewed_head_sha': reviewed}
     case.save(state)
     lines = [f'# QA結果 {case.name}', '', f'- 方式: {"ローカルQA" if state["mode"] == "local" else "クラウドQA"}',
-             f'- 基準SHA: `{state["base_sha"]}`', f'- 終了時HEAD: `{state["closed"]["head_sha"]}`',
+             f'- 基準SHA: `{state["base_sha"]}`', f'- レビュー済み最新SHA: `{state["closed"].get("reviewed_head_sha") or "なし"}`',
+             f'- 終了時HEAD: `{state["closed"]["head_sha"]}`',
              f'- 最終Gate: {state["closed"]["final_gate"]}', f'- 終了時の未解決指摘: {", ".join(state["closed"]["open"]) or "なし"}',
              f'- 終了日時: {state["closed"]["at"]}', '', '## 人の終了判断（原文）', '', decision.strip(), '',
              '## round', '', '| round | 対象SHA | Reviewer | Gate | 要修正 | 未解決 |', '|---|---|---|---|---|---|']
@@ -205,24 +236,46 @@ def _alive(pid) -> bool:
 
 # ---------- クラウドQA ----------
 
-def request(case: Case, paths: list[str] | None) -> dict:
+def request(case: Case, paths: list[str] | None, reference_only: bool = False) -> dict:
     state = case.load()
     if state['mode'] != 'cloud':
         raise QAError('このcaseはローカルQAです', f'review {case.name} を使ってください')
     n = case.next_round(state)
     head = head_sha(case.root)
-    stat, diff = case.diff_text(state['base_sha'], head, paths)
-    if not diff.strip():
-        raise QAError('差分がありません', '対象のcommitと --paths を確認してください')
-    text = prompt_mod.build(name=case.name, round_no=n, mode='cloud', base=state['base_sha'], head=head,
-                            criteria=case.criteria(), previous=case.previous_findings(state),
-                            responses=case.responses(state), diff_stat=stat, diff=diff, known_ids=case.known_ids(state))
+    request_mode = 'reference-only' if (reference_only or state.get('request_mode') == 'reference-only') else 'diff'
+    if request_mode == 'reference-only':
+        if not is_ancestor(case.root, state['base_sha'], head):
+            raise QAError('base_sha が head_sha の祖先ではありません', 'reference-only では二点差分と compare 範囲が一致する必要があります')
+        if not has_remote_commit(case.root, state['base_sha']) or not has_remote_commit(case.root, head):
+            raise QAError('base/head のいずれかが origin にありません', '未pushのSHAは reference-only で依頼できません。必要なら push してから再実行してください')
+        repo = github_repo(case.root)
+        cmp = compare_url(case.root, state['base_sha'], head)
+        text = prompt_mod.build(name=case.name, round_no=n, mode='cloud', base=state['base_sha'], head=head,
+                                criteria=case.criteria(), previous=case.previous_findings(state),
+                                responses=case.responses(state), known_ids=case.known_ids(state),
+                                request_mode=request_mode, repo=repo, branch=state['branch'], compare_url=cmp,
+                                paths=paths)
+        truncated = False
+        meta = {'compare_url': cmp, 'repo': repo}
+    else:
+        stat, diff = case.diff_text(state['base_sha'], head, paths)
+        if not diff.strip():
+            raise QAError('差分がありません', '対象のcommitと --paths を確認してください')
+        text = prompt_mod.build(name=case.name, round_no=n, mode='cloud', base=state['base_sha'], head=head,
+                                criteria=case.criteria(), previous=case.previous_findings(state),
+                                responses=case.responses(state), diff_stat=stat, diff=diff, known_ids=case.known_ids(state),
+                                request_mode=request_mode)
+        truncated = len(diff) > prompt_mod.MAX_DIFF_CHARS
+        meta = {}
     filename = f'r{n}_request.md'
     write_text(case.path(filename), text)
-    state['pending'] = {'round': n, 'head_sha': head, 'request': case.rel(filename), 'at': now()}
+    state['request_mode'] = request_mode
+    state['pending'] = {'round': n, 'head_sha': head, 'base_sha': state['base_sha'], 'request': case.rel(filename), 'at': now(),
+                        'request_mode': request_mode, 'paths': paths or [], 'reviewed_head_sha_at_request': state.get('reviewed_head_sha'),
+                        **meta}
     case.save(state)
-    truncated = len(diff) > prompt_mod.MAX_DIFF_CHARS
     return {'status': 'ok', 'round': n, 'request': case.rel(filename), 'chars': len(text), 'truncated': truncated,
+            'request_mode': request_mode,
             'next': f'{case.rel(filename)} をChatGPTに貼る（長ければファイルとして添付）。返答全体をファイルに保存して '
                     f'ingest {case.name} <ファイル>（標準入力なら -）'}
 

@@ -10,6 +10,19 @@ def chat_reply(head: str, findings: list, summary: str = '所見') -> str:
     return f'レビューしました。\n\n```json\n{body}\n```\n\n以上です。'
 
 
+def reference_reply(base: str, head: str, findings: list, *, summary: str = '所見',
+                    review_status: str = 'reviewed', compared: bool = True, reviewed_paths: list[str] | None = None) -> str:
+    body = json.dumps({
+        'review_status': review_status,
+        'base_sha': base,
+        'head_sha': head,
+        'access_evidence': {'compared': compared, 'reviewed_paths': reviewed_paths or ['calc.py']},
+        'summary': summary,
+        'findings': findings,
+    }, ensure_ascii=False, indent=2)
+    return f'```json\n{body}\n```'
+
+
 class CloudLoopTest(unittest.TestCase):
     def setUp(self):
         self.e = Env()
@@ -81,6 +94,57 @@ class CloudLoopTest(unittest.TestCase):
         code, out = self.e.json('review', 'sub', skill='cloud-qa')
         self.assertEqual(code, 2)
         self.assertIn('クラウドQA', out['message'])
+
+    def test_reference_only_request_and_ingest(self):
+        base = git(self.e.repo, 'merge-base', 'HEAD', 'origin/main')
+        head = git(self.e.repo, 'rev-parse', 'HEAD')
+        code, req = self.e.json('request', 'sub', '--reference-only', '--paths', 'calc.py', skill='cloud-qa')
+        self.assertEqual(code, 0, req)
+        self.assertEqual(req['request_mode'], 'reference-only')
+        text = self.e.qa('sub', 'r1_request.md').read_text()
+        self.assertIn('https://github.com/example/qa-products-dummy/compare/', text)
+        self.assertIn(base, text)
+        self.assertIn(head, text)
+        self.assertIn('`calc.py`', text)
+        self.assertNotIn('+    return b - a', text)
+
+        code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                                stdin=reference_reply(base, head, [], review_status='not_reviewed', compared=False,
+                                                      summary='閲覧できませんでした'))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out['status'], 'not_reviewed')
+        status_code, status = self.e.json('status', 'sub', skill='cloud-qa')
+        self.assertEqual(status_code, 0)
+        self.assertEqual(status['pending']['round'], 1)
+        self.assertEqual(status['reviewed_head_sha'], None)
+
+        code, ok = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                               stdin=reference_reply(base, head, [finding('F-001')], reviewed_paths=['calc.py']))
+        self.assertEqual(code, 0, ok)
+        self.assertEqual(ok['gate'], 'FAIL')
+
+    def test_reference_only_rejects_short_sha(self):
+        base = git(self.e.repo, 'merge-base', 'HEAD', 'origin/main')
+        head = git(self.e.repo, 'rev-parse', 'HEAD')
+        code, req = self.e.json('request', 'sub', '--reference-only', skill='cloud-qa')
+        self.assertEqual(code, 0, req)
+        code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                                stdin=reference_reply(base[:12], head[:12], [], reviewed_paths=['calc.py']))
+        self.assertEqual(code, 3)
+        self.assertIn('base_sha が依頼の基準SHA', ' '.join(out['errors']))
+        self.assertIn('head_sha が依頼の対象SHA', ' '.join(out['errors']))
+
+    def test_reference_only_warns_when_head_moves(self):
+        base = git(self.e.repo, 'merge-base', 'HEAD', 'origin/main')
+        head1 = git(self.e.repo, 'rev-parse', 'HEAD')
+        code, req = self.e.json('request', 'sub', '--reference-only', skill='cloud-qa')
+        self.assertEqual(code, 0, req)
+        (self.e.repo / 'calc.py').write_text('def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n\n\ndef mul(a, b):\n    return a * b\n')
+        git(self.e.repo, 'commit', '-qam', 'advance head')
+        code, out = self.e.json('ingest', 'sub', '-', skill='cloud-qa',
+                                stdin=reference_reply(base, head1, [finding('F-001')], reviewed_paths=['calc.py']))
+        self.assertEqual(code, 0, out)
+        self.assertIn('HEADが進んでいます', out['warning'])
 
 
 if __name__ == '__main__':

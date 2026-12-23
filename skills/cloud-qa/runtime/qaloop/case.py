@@ -9,6 +9,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 QA_DIR = '.qa'
 STATE_SCHEMA = 'qaloop-state/1'
@@ -98,6 +99,41 @@ def resolve(root: Path, ref: str) -> str:
     return sha
 
 
+def remote_url(root: Path, name: str = 'origin') -> str:
+    return git(root, 'remote', 'get-url', name, check=False).strip()
+
+
+def github_repo(root: Path, name: str = 'origin') -> str:
+    url = remote_url(root, name)
+    if not url:
+        raise QAError(f'remote {name} がありません', 'GitHubを参照するには origin を設定してください')
+    if url.startswith('git@github.com:'):
+        path = url.split(':', 1)[1]
+    else:
+        parsed = urlparse(url)
+        if parsed.netloc != 'github.com':
+            raise QAError(f'GitHubのremoteではありません: {url}', 'reference-only は GitHub の origin remote があるリポジトリで使ってください')
+        path = parsed.path.lstrip('/')
+    repo = path[:-4] if path.endswith('.git') else path
+    if repo.count('/') != 1:
+        raise QAError(f'GitHubのリポジトリ名を判定できません: {url}', 'owner/repo を判定できる origin URL を設定してください')
+    return repo
+
+
+def compare_url(root: Path, base: str, head: str) -> str:
+    return f'https://github.com/{github_repo(root)}/compare/{base}...{head}'
+
+
+def has_remote_commit(root: Path, sha: str, remote: str = 'origin') -> bool:
+    out = git(root, 'branch', '-r', '--contains', sha, check=False)
+    return any(line.strip().startswith(f'{remote}/') for line in out.splitlines())
+
+
+def is_ancestor(root: Path, base: str, head: str) -> bool:
+    proc = subprocess.run(['git', 'merge-base', '--is-ancestor', base, head], cwd=root)
+    return proc.returncode == 0
+
+
 def write_text(path: Path, text: str) -> None:
     """途中で壊れないよう一時ファイル経由で書く。"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -177,6 +213,8 @@ class Case:
             'base_sha': base_sha, 'criteria_sha256': sha256_text(text), 'max_rounds': rounds,
             'reviewer': reviewer or {}, 'created_at': now(), 'rounds': [], 'pending': None,
             'attempts': [], 'closed': None,
+            'request_mode': 'diff' if mode == 'cloud' else None,
+            'reviewed_head_sha': None,
         }
         self.save(state)
         return state
