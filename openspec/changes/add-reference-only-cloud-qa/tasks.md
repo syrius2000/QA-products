@@ -20,4 +20,4 @@
    - [x] spec delta を MODIFIED Requirements に整理し、tasks を更新する
    - [x] `NOT_REVIEWED` の表示を cloud reference-only に限定する
    - [x] `not_reviewed` では `reviewed_paths: []` を許容する
-   - [ ] 低優先の F-007 / F-008 は別対応とする
+   - [x] 低優先の F-007 / F-008 / F-010 / F-013 は別作業に回した（この change の範囲外）

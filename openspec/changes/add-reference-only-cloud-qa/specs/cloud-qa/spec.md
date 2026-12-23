@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 依頼書の作成
-cloud-qa は、`qa-cli request <name> [--paths ...]` で `.qa/<name>/r<N>_request.md` を作らなければならない（MUST）。依頼書は受入基準、対象のbase・head SHA、差分の統計と本文、前回の指摘と実装担当の回答（round 2以降）、返答のJSON形式を含まなければならない（MUST）。差分本文は200,000文字で打ち切り、打ち切ったことを示さなければならない（MUST）。差分にバッククォートが含まれても囲みが壊れないよう、囲みの長さを調整しなければならない（MUST）。差分がない場合、またはローカルQAのcaseでは依頼書を作ってはならない（MUST NOT）。
+cloud-qa は、`qa-cli request <name> [--paths ...]` で `.qa/<name>/r<N>_request.md` を作らなければならない（MUST）。通常（diff mode）の依頼書は受入基準、対象のbase・head SHA、差分の統計と本文、前回の指摘と実装担当の回答（round 2以降）、返答のJSON形式を含まなければならない（MUST）。差分本文は200,000文字で打ち切り、打ち切ったことを示さなければならない（MUST）。差分にバッククォートが含まれても囲みが壊れないよう、囲みの長さを調整しなければならない（MUST）。差分がない場合、またはローカルQAのcaseでは依頼書を作ってはならない（MUST NOT）。
 
 #### Scenario: 差分にコードブロックを含む
 - **WHEN** 差分に ``` を含むMarkdownがある状態で `request` を実行する
