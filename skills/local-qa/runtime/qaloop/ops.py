@@ -212,7 +212,7 @@ def review(case: Case, tool: str | None, model: str | None, effort: str | None, 
     head = head_sha(case.root)
     text = prompt_mod.build(name=case.name, round_no=n, mode='local', base=state['base_sha'], head=head,
                             criteria=case.criteria(), previous=case.previous_findings(state),
-                            responses=case.responses(state), known_ids=case.known_ids(state))
+                            responses=case.responses(state), known_ids=case.known_ids(state), reviewer=tool)
     prompt_file = f'r{n}_prompt.md'
     write_text(case.path(prompt_file), text)
     log_name = f'r{n}_reviewer.log'

@@ -45,6 +45,7 @@ Reviewerごとに既定のモデルと effort があります。モデルと eff
 
 - `agy` で `--model` を指定せず（`review`・`start` とも）`--effort` だけを指定したときは、モデルを `gemini-4-neon-<effort>` にし、`--effort` は渡しません（`--model` を指定すれば両方渡します）。
 - `cursor` の既定は Claude 系なので、実装担当が Claude なら `--model` で別系統を選んでください。
+- `cursor` はテストやスクリプトを実行せず、読むだけでレビューします（許可のないコマンドは聞かずに断る `dontAsk` で動かすため）。
 - `start` と `review` で `--timeout <秒>` を指定できます（既定は1200秒）。時間切れのときはReviewerを止め、roundは数えません。
 
 ## クラウドQAの最小例

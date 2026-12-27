@@ -72,13 +72,21 @@ def _previous_section(previous: list[dict], responses: dict, *, reference_only: 
 def build(*, name: str, round_no: int, mode: str, base: str, head: str, criteria: str,
           previous: list[dict], responses: dict, diff_stat: str = '', diff: str = '',
           known_ids: set[str] | None = None, request_mode: str = 'diff',
-          repo: str = '', branch: str = '', compare_url: str = '', paths: list[str] | None = None) -> str:
+          repo: str = '', branch: str = '', compare_url: str = '', paths: list[str] | None = None,
+          reviewer: str = '') -> str:
     used = ', '.join(sorted(known_ids)) if known_ids else 'なし'
     if mode == 'local':
+        # Grok CLI（cursor）は headless でコマンド許可を求められず中止されるため、読むだけのコマンドに限る
+        check_note = (
+            'コマンドは git diff、git log、git show、rg、cat など読むだけのものに限ってください。'
+            'テストやスクリプトは実行しないでください（許可を求められず、レビュー全体が中止されます）。'
+            if reviewer == 'cursor'
+            else '副作用のない確認（テストの実行など）は構いません。'
+        )
         target = (f'- 作業ディレクトリは対象SHAを取り出した一時的なコピーです。\n'
                   f'- 変更は `git diff {base}..{head}` と `git log {base}..{head}` で確認し、必要に応じて周辺のファイルも読んでください。\n'
                   '- ファイルを作成・変更・削除しないでください。commit、push、依存の導入、ネットワーク利用もしないでください。'
-                  '副作用のない確認（テストの実行など）は構いません。')
+                  f'{check_note}')
     elif request_mode == 'reference-only':
         path_lines = '\n'.join(f'  - `{p}`' for p in (paths or [])) or '  - （指定なし。比較範囲全体を確認してください）'
         target = ('- 下記の GitHub compare と対象SHAのファイルを、許可された接続先から直接参照してレビューしてください。\n'
