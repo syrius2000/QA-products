@@ -66,12 +66,15 @@ class Adapter:
             argv += ['--model', model] if model else []
             argv += ['--effort', effort] if effort else []
             return argv + ['-p', prompt], None
-        # cursor（Grok Build CLIのagent。旧Cursor CLIの --print／--mode ask は無い）: planモードは読取り専用。プロンプトはstdinで渡す
-        argv = [exe, '-p', '--output-format', 'json', '--permission-mode', 'plan', '--sandbox', 'enabled',
-                '--cwd', str(cwd)]
+        # cursor（Grok Build CLIのagent。旧Cursor CLIの --print／--mode ask は無い）: planモードは読取り専用。
+        # --sandbox enabled では標準入力の依頼文を読めないため、out_file と同じ一時フォルダのUTF-8ファイルを --prompt-file で渡す。
+        prompt_file = out_file.parent / 'prompt.txt'
+        prompt_file.write_bytes(prompt.encode('utf-8'))
+        argv = [exe, '--prompt-file', str(prompt_file), '--output-format', 'json', '--permission-mode', 'plan',
+                '--sandbox', 'enabled', '--cwd', str(cwd)]
         argv += ['--model', model] if model else []
         argv += ['--effort', effort] if effort else []
-        return argv, prompt
+        return argv, None
 
     def final_text(self, stdout: str, out_file: Path) -> str:
         if self.name == 'codex':
@@ -104,7 +107,7 @@ ADAPTERS = {
                      ('--sandbox', '--output-last-message', '--ephemeral'),
                      'npm install -g @openai/codex（または brew install codex）'),
     'cursor': Adapter('cursor', 'agent', ('--help',),
-                      ('--single', '--permission-mode', '--sandbox', '--cwd', '--output-format'),
+                      ('--prompt-file', '--permission-mode', '--sandbox', '--cwd', '--output-format'),
                       'Grok Build CLI（grok／agent）を導入し、agent login でサインインしてください'),
     'claude': Adapter('claude', 'claude', ('--help',),
                       ('--print', '--tools', '--permission-mode', '--output-format'),

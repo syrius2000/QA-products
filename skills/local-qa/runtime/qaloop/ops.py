@@ -196,8 +196,15 @@ def review(case: Case, tool: str | None, model: str | None, effort: str | None, 
     # 別のReviewerに替えたときは、caseの既定（別CLIのモデル名）を渡さない
     case_model, case_effort = (defaults.get('model'), defaults.get('effort')) if tool == case_tool else (None, None)
     default_model, default_effort = reviewers.DEFAULT_MODELS.get(tool, (None, None))
-    model = model or case_model or default_model
-    effort = effort or case_effort or default_effort
+    requested_model = model or case_model
+    requested_effort = effort or case_effort
+    if tool == 'agy' and requested_effort and not requested_model:
+        # agy はモデル名と --effort の食い違いを拒否するため、モデル未指定で effort だけ指定されたらモデル名へ畳み込む
+        model = f'gemini-4-neon-{requested_effort}'
+        effort = None
+    else:
+        model = requested_model or default_model
+        effort = requested_effort or default_effort
     timeout = timeout or defaults.get('timeout') or reviewers.DEFAULT_TIMEOUT
     info = reviewers.probe(tool)
     if not info['ok']:
