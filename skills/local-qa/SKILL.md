@@ -31,11 +31,12 @@ CLIはこのSkillの `bin/qa-cli`。対象リポジトリで実行する（`--ro
 ## 1. start
 
 ```bash
-qa-cli start <name> --mode local --criteria <受入基準のファイル> [--goal "<目的>"] [--reviewer codex|cursor|claude|agy] [--model <名前>] [--effort <low|medium|high>] [--max-rounds 3] [--base <commit>]
+qa-cli start <name> --mode local --criteria <受入基準のファイル> [--goal "<目的>"] [--reviewer codex|cursor|claude|agy] [--model <名前>] [--effort <low|medium|high>] [--timeout <秒>] [--max-rounds 3] [--base <commit>]
 ```
 
 - 受入基準は `--criteria`（仕様書、OpenSpecの `tasks.md` など）か `--goal`（短い文）で渡す。`.qa/<name>/criteria.md` に固定され、途中で書き換えると次のroundは止まる。
 - 比較の基準は既定でmain／masterとのmerge-base。
+- `--timeout <秒>` は `review` でも指定できる（既定は1200秒）。
 
 ## 2. roundを回す（人を挟まない）
 
