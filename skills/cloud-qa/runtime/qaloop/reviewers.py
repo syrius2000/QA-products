@@ -66,11 +66,12 @@ class Adapter:
             argv += ['--model', model] if model else []
             argv += ['--effort', effort] if effort else []
             return argv + ['-p', prompt], None
-        # cursor（Grok Build CLIのagent。旧Cursor CLIの --print／--mode ask は無い）: planモードは読取り専用。
+        # cursor（Grok Build CLIのagent。旧Cursor CLIの --print／--mode ask は無い）:
+        # dontAsk は許可のないコマンドを聞かずに断る設定。--sandbox enabled と組み合わせて読取り専用にする。
         # --sandbox enabled では標準入力の依頼文を読めないため、out_file と同じ一時フォルダのUTF-8ファイルを --prompt-file で渡す。
         prompt_file = out_file.parent / 'prompt.txt'
         prompt_file.write_bytes(prompt.encode('utf-8'))
-        argv = [exe, '--prompt-file', str(prompt_file), '--output-format', 'json', '--permission-mode', 'plan',
+        argv = [exe, '--prompt-file', str(prompt_file), '--output-format', 'json', '--permission-mode', 'dontAsk',
                 '--sandbox', 'enabled', '--cwd', str(cwd)]
         argv += ['--model', model] if model else []
         argv += ['--effort', effort] if effort else []

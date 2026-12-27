@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 
 from helpers import Env, finding, git, write_replies
+from qaloop import prompt
 
 
 class LocalLoopTest(unittest.TestCase):
@@ -119,7 +120,7 @@ class LocalLoopTest(unittest.TestCase):
         code, out = self.e.json('review', 'sub')
         self.assertEqual((code, out['gate']), (0, 'PASS'), out)
         argv = json.loads((self.e.state / 'argv.json').read_text())
-        for flag in ('--prompt-file', '--output-format', 'json', '--permission-mode', 'plan', '--sandbox', 'enabled',
+        for flag in ('--prompt-file', '--output-format', 'json', '--permission-mode', 'dontAsk', '--sandbox', 'enabled',
                      '--cwd', '--model', 'grok-x', '--effort', 'high'):
             self.assertIn(flag, argv)
         for old in ('-p', '--single', '--print', '--mode', '--trust', '--workspace'):
@@ -130,6 +131,55 @@ class LocalLoopTest(unittest.TestCase):
         received = (self.e.state / 'prompt1.md').read_bytes().decode('utf-8')
         expected = self.e.qa('sub', 'r1_prompt.md').read_bytes().decode('utf-8')
         self.assertEqual(received, expected)
+
+    def test_cursor_prompt_restricts_to_readonly_commands(self):
+        old_line = '副作用のない確認（テストの実行など）は構いません。'
+        new_line = (
+            'コマンドは git diff、git log、git show、rg、cat など読むだけのものに限ってください。'
+            'テストやスクリプトは実行しないでください（許可を求められず、レビュー全体が中止されます）。'
+        )
+        # cursor（開始時指定・review時の切り替え）だけが新しい1文になり、dontAskで同じ文を渡す
+        for start_tool, review_args in (('cursor', ()), ('agy', ('--reviewer', 'cursor'))):
+            with self.subTest(start=start_tool, review=review_args):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', start_tool)
+                argv = self.review_argv(*review_args)
+                self.assertEqual(argv[argv.index('--permission-mode') + 1], 'dontAsk')
+                self.assertEqual(argv[argv.index('--sandbox') + 1], 'enabled')
+                received = (self.e.state / 'prompt1.md').read_bytes().decode('utf-8')
+                expected = self.e.qa('sub', 'r1_prompt.md').read_bytes().decode('utf-8')
+                self.assertEqual(received, expected)
+                self.assertEqual(received.count(new_line), 1)
+                self.assertNotIn(old_line, received)
+
+        # ほかのReviewer（およびcursorからの切り替え）は元の1文のまま
+        for start_tool, review_args in (('codex', ()), ('claude', ()), ('agy', ()), ('cursor', ('--reviewer', 'agy'))):
+            with self.subTest(start=start_tool, review=review_args):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', start_tool)
+                self.review_argv(*review_args)
+                received = (self.e.state / 'prompt1.md').read_bytes().decode('utf-8')
+                expected = self.e.qa('sub', 'r1_prompt.md').read_bytes().decode('utf-8')
+                self.assertEqual(received, expected)
+                self.assertEqual(received.count(old_line), 1)
+                self.assertNotIn(new_line, received)
+
+        # cloud では reviewer='cursor' でも差し替えない
+        base = 'a' * 40
+        head = 'b' * 40
+        cloud_default = prompt.build(name='n', round_no=1, mode='cloud', base=base, head=head, criteria='c',
+                                     previous=[], responses={}, diff_stat='1 file', diff='+x')
+        cloud_cursor = prompt.build(name='n', round_no=1, mode='cloud', base=base, head=head, criteria='c',
+                                    previous=[], responses={}, diff_stat='1 file', diff='+x', reviewer='cursor')
+        self.assertEqual(cloud_cursor, cloud_default)
+        self.assertNotIn(new_line, cloud_cursor)
+        # local で reviewer を省略したときも元の1文のまま
+        local_default = prompt.build(name='n', round_no=1, mode='local', base=base, head=head, criteria='c',
+                                     previous=[], responses={})
+        self.assertEqual(local_default.count(old_line), 1)
+        self.assertNotIn(new_line, local_default)
 
     def test_agy_effort_only_maps_to_model(self):
         cases = [
