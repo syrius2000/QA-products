@@ -1,5 +1,6 @@
 """ローカルQA: start → review → 修正・回答 → review → close の一巡と、止まるべき場面。"""
 import json
+from pathlib import Path
 import unittest
 
 from helpers import Env, finding, git, write_replies
@@ -118,11 +119,31 @@ class LocalLoopTest(unittest.TestCase):
         code, out = self.e.json('review', 'sub')
         self.assertEqual((code, out['gate']), (0, 'PASS'), out)
         argv = json.loads((self.e.state / 'argv.json').read_text())
-        for flag in ('-p', '--output-format', 'json', '--permission-mode', 'plan', '--sandbox', 'enabled', '--cwd',
-                     '--model', 'grok-x', '--effort', 'high'):
+        for flag in ('--prompt-file', '--output-format', 'json', '--permission-mode', 'plan', '--sandbox', 'enabled',
+                     '--cwd', '--model', 'grok-x', '--effort', 'high'):
             self.assertIn(flag, argv)
-        for old in ('--print', '--mode', '--trust', '--workspace'):
+        for old in ('-p', '--single', '--print', '--mode', '--trust', '--workspace'):
             self.assertNotIn(old, argv)
+        prompt_path = Path(argv[argv.index('--prompt-file') + 1])
+        self.assertFalse(prompt_path.exists())
+        self.assertEqual((self.e.state / 'stdin.txt').read_text(encoding='utf-8'), '')
+        received = (self.e.state / 'prompt1.md').read_bytes().decode('utf-8')
+        expected = self.e.qa('sub', 'r1_prompt.md').read_bytes().decode('utf-8')
+        self.assertEqual(received, expected)
+
+    def test_agy_effort_only_maps_to_model(self):
+        cases = [
+            ([], ['--effort', 'low'], 'gemini-4-neon-low', None),
+            (['--effort', 'medium'], [], 'gemini-4-neon-medium', None),
+            (['--model', 'g'], ['--effort', 'low'], 'g', 'low'),
+            ([], [], 'gemini-4-neon-high', None),
+        ]
+        for start_args, review_args, expected_model, expected_effort in cases:
+            with self.subTest(start=start_args, review=review_args):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', 'agy', *start_args)
+                self.assert_model(self.review_argv(*review_args), expected_model, expected_effort)
 
     def review_argv(self, *extra):
         write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})

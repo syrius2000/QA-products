@@ -19,16 +19,20 @@ args = sys.argv[1:]
 if '--version' in args:
     print(f'{name} 9.9.9-fake'); sys.exit(0)
 if '--help' in args:
-    print('--sandbox --output-last-message --ephemeral --print --output-format --mode --tools --permission-mode --single --cwd'); sys.exit(0)
+    print('--sandbox --output-last-message --ephemeral --print --output-format --mode --tools --permission-mode --prompt-file --cwd'); sys.exit(0)
 if name == 'agy':
     prompt = args[args.index('-p') + 1]
+elif name == 'agent':
+    prompt = open(args[args.index('--prompt-file') + 1], encoding='utf-8', newline='').read()
 else:
     prompt = sys.stdin.read()
 state = Path(os.environ['FAKE_DIR'])
 Path(state / 'argv.json').write_text(json.dumps(args))
+if name == 'agent':
+    Path(state / 'stdin.txt').write_text(sys.stdin.read(), encoding='utf-8')
 count = int((state / 'count').read_text()) + 1 if (state / 'count').exists() else 1
 (state / 'count').write_text(str(count))
-(state / f'prompt{count}.md').write_text(prompt)
+Path(state / f'prompt{count}.md').write_bytes(prompt.encode('utf-8'))
 reply = (state / f'{count}.json').read_text()
 head = re.search(r'対象SHA: `([0-9a-f]{40})`', prompt).group(1)
 reply = reply.replace('AUTO', head)

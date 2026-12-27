@@ -19,20 +19,24 @@ CLIはこのSkillの `bin/qa-cli`。対象リポジトリで実行する（`--ro
 | `--reviewer` | 起動するCLI | 読取り専用の方法 | 既定のモデル／effort |
 |---|---|---|---|
 | `codex`（既定） | `codex exec` | `--sandbox read-only` | `gpt-6.3-astra`／`medium` |
-| `cursor` | Grok Build CLI（旧Cursor CLI）の `agent -p` | `--permission-mode plan --sandbox enabled` | `claude-fable-5-2`／`low` |
+| `cursor` | Grok Build CLI（旧Cursor CLI）の `agent --prompt-file` | `--permission-mode plan --sandbox enabled` | `claude-fable-5-2`／`low` |
 | `claude` | `claude --print` | 使えるツールをRead・Grep・Globに限定 | `claude-opus-5-6`／`medium` |
 | `agy` | Antigravity CLIの `agy -p` | `--mode plan --sandbox` | `gemini-4-neon-high`（effortはモデル名に含む） |
 
 どのReviewerも対象SHAを取り出した一時コピーで動き、終わればコピーごと捨てる。モデルとeffortは `review` の指定、`start` の指定（同じReviewerのときだけ）、上の既定の順で決まる。
 
+- `agy` で `review` にも `start` にも `--model` の指定がなく、`--effort` だけを指定したときは、モデルを `gemini-4-neon-<effort>` にし、`--effort` は渡さない。`--model` の指定があれば両方渡す。
+- `cursor` の既定（`claude-fable-5-2`）は Claude 系なので、実装担当が Claude なら `--model` で別系統を選ぶ。
+
 ## 1. start
 
 ```bash
-qa-cli start <name> --mode local --criteria <受入基準のファイル> [--goal "<目的>"] [--reviewer codex|cursor|claude|agy] [--model <名前>] [--effort <low|medium|high>] [--max-rounds 3] [--base <commit>]
+qa-cli start <name> --mode local --criteria <受入基準のファイル> [--goal "<目的>"] [--reviewer codex|cursor|claude|agy] [--model <名前>] [--effort <low|medium|high>] [--timeout <秒>] [--max-rounds 3] [--base <commit>]
 ```
 
 - 受入基準は `--criteria`（仕様書、OpenSpecの `tasks.md` など）か `--goal`（短い文）で渡す。`.qa/<name>/criteria.md` に固定され、途中で書き換えると次のroundは止まる。
 - 比較の基準は既定でmain／masterとのmerge-base。
+- `--timeout <秒>` は `review` でも指定できる（既定は1200秒）。
 
 ## 2. roundを回す（人を挟まない）
 
