@@ -4,7 +4,7 @@ AIが書いた変更を、別のAIにレビューさせて直すためのSkill�
 
 | | ローカルQA（`skills/local-qa/`） | クラウドQA（`skills/cloud-qa/`） |
 |---|---|---|
-| Reviewer | 手元のCLI（codex、Cursorの`agent`、claude、Antigravityの`agy`） | ChatGPTなどのWeb画面 |
+| Reviewer | 手元のCLI（codex、Grok Build CLI（旧Cursor CLI）の`agent`、claude、Antigravityの`agy`） | ChatGPTなどのWeb画面 |
 | やり取り | 実装担当のAIがサブプロセスで呼び、自動で往復する | 人が依頼書を貼り、返答を持ち帰る |
 | 修正 | 手元の実装担当 | 手元の実装担当 |
 | 向いている場面 | 人が席を外していても回したい | CLIのクオータを節約したい |
@@ -33,6 +33,20 @@ $Q review add-auth          # Reviewerが指摘 → .qa/add-auth/r1_review.md
 $Q review add-auth          # PASSか上限（既定3 round）まで繰り返す
 $Q close add-auth --decision "<人の発言をそのまま>"
 ```
+
+Reviewerごとに既定のモデルと effort があります。モデルと effort は `review` の指定、`start` の指定（同じReviewerのときだけ）、既定の順で決まります。
+
+| Reviewer | 既定のモデル | 既定のeffort |
+|---|---|---|
+| `codex` | `gpt-6.3-astra` | `medium` |
+| `cursor` | `claude-fable-5-2` | `low` |
+| `claude` | `claude-opus-5-6` | `medium` |
+| `agy` | `gemini-4-neon-high` | モデル名に含む |
+
+- `agy` で `--model` を指定せず（`review`・`start` とも）`--effort` だけを指定したときは、モデルを `gemini-4-neon-<effort>` にし、`--effort` は渡しません（`--model` を指定すれば両方渡します）。
+- `cursor` の既定は Claude 系なので、実装担当が Claude なら `--model` で別系統を選んでください。
+- `cursor` はテストやスクリプトを実行せず、読むだけでレビューします（許可のないコマンドは聞かずに断る `dontAsk` で動かすため）。
+- `start` と `review` で `--timeout <秒>` を指定できます（既定は1200秒）。時間切れのときはReviewerを止め、roundは数えません。
 
 ## クラウドQAの最小例
 

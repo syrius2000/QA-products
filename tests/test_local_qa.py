@@ -1,8 +1,10 @@
 """ローカルQA: start → review → 修正・回答 → review → close の一巡と、止まるべき場面。"""
 import json
+from pathlib import Path
 import unittest
 
 from helpers import Env, finding, git, write_replies
+from qaloop import prompt
 
 
 class LocalLoopTest(unittest.TestCase):
@@ -111,6 +113,128 @@ class LocalLoopTest(unittest.TestCase):
             self.assertIn(flag, argv)
         state = json.loads(self.e.qa('sub', 'state.json').read_text())
         self.assertTrue(state['rounds'][0]['reviewer'].startswith('agy'))
+
+    def test_cursor_reviewer_uses_grok_cli(self):
+        self.start('--reviewer', 'cursor', '--model', 'grok-x', '--effort', 'high')
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub')
+        self.assertEqual((code, out['gate']), (0, 'PASS'), out)
+        argv = json.loads((self.e.state / 'argv.json').read_text())
+        for flag in ('--prompt-file', '--output-format', 'json', '--permission-mode', 'dontAsk', '--sandbox', 'enabled',
+                     '--cwd', '--model', 'grok-x', '--effort', 'high'):
+            self.assertIn(flag, argv)
+        for old in ('-p', '--single', '--print', '--mode', '--trust', '--workspace'):
+            self.assertNotIn(old, argv)
+        prompt_path = Path(argv[argv.index('--prompt-file') + 1])
+        self.assertFalse(prompt_path.exists())
+        self.assertEqual((self.e.state / 'stdin.txt').read_text(encoding='utf-8'), '')
+        received = (self.e.state / 'prompt1.md').read_bytes().decode('utf-8')
+        expected = self.e.qa('sub', 'r1_prompt.md').read_bytes().decode('utf-8')
+        self.assertEqual(received, expected)
+
+    def test_cursor_prompt_restricts_to_readonly_commands(self):
+        old_line = '副作用のない確認（テストの実行など）は構いません。'
+        new_line = (
+            'コマンドは git diff、git log、git show、rg、cat など読むだけのものに限ってください。'
+            'テストやスクリプトは実行しないでください（許可を求められず、レビュー全体が中止されます）。'
+        )
+        # cursor（開始時指定・review時の切り替え）だけが新しい1文になり、dontAskで同じ文を渡す
+        for start_tool, review_args in (('cursor', ()), ('agy', ('--reviewer', 'cursor'))):
+            with self.subTest(start=start_tool, review=review_args):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', start_tool)
+                argv = self.review_argv(*review_args)
+                self.assertEqual(argv[argv.index('--permission-mode') + 1], 'dontAsk')
+                self.assertEqual(argv[argv.index('--sandbox') + 1], 'enabled')
+                received = (self.e.state / 'prompt1.md').read_bytes().decode('utf-8')
+                expected = self.e.qa('sub', 'r1_prompt.md').read_bytes().decode('utf-8')
+                self.assertEqual(received, expected)
+                self.assertEqual(received.count(new_line), 1)
+                self.assertNotIn(old_line, received)
+
+        # ほかのReviewer（およびcursorからの切り替え）は元の1文のまま
+        for start_tool, review_args in (('codex', ()), ('claude', ()), ('agy', ()), ('cursor', ('--reviewer', 'agy'))):
+            with self.subTest(start=start_tool, review=review_args):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', start_tool)
+                self.review_argv(*review_args)
+                received = (self.e.state / 'prompt1.md').read_bytes().decode('utf-8')
+                expected = self.e.qa('sub', 'r1_prompt.md').read_bytes().decode('utf-8')
+                self.assertEqual(received, expected)
+                self.assertEqual(received.count(old_line), 1)
+                self.assertNotIn(new_line, received)
+
+        # cloud では reviewer='cursor' でも差し替えない
+        base = 'a' * 40
+        head = 'b' * 40
+        cloud_default = prompt.build(name='n', round_no=1, mode='cloud', base=base, head=head, criteria='c',
+                                     previous=[], responses={}, diff_stat='1 file', diff='+x')
+        cloud_cursor = prompt.build(name='n', round_no=1, mode='cloud', base=base, head=head, criteria='c',
+                                    previous=[], responses={}, diff_stat='1 file', diff='+x', reviewer='cursor')
+        self.assertEqual(cloud_cursor, cloud_default)
+        self.assertNotIn(new_line, cloud_cursor)
+        # local で reviewer を省略したときも元の1文のまま
+        local_default = prompt.build(name='n', round_no=1, mode='local', base=base, head=head, criteria='c',
+                                     previous=[], responses={})
+        self.assertEqual(local_default.count(old_line), 1)
+        self.assertNotIn(new_line, local_default)
+
+    def test_agy_effort_only_maps_to_model(self):
+        cases = [
+            ([], ['--effort', 'low'], 'gemini-4-neon-low', None),
+            (['--effort', 'medium'], [], 'gemini-4-neon-medium', None),
+            (['--model', 'g'], ['--effort', 'low'], 'g', 'low'),
+            ([], [], 'gemini-4-neon-high', None),
+        ]
+        for start_args, review_args, expected_model, expected_effort in cases:
+            with self.subTest(start=start_args, review=review_args):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', 'agy', *start_args)
+                self.assert_model(self.review_argv(*review_args), expected_model, expected_effort)
+
+    def review_argv(self, *extra):
+        write_replies(self.e.state, {'head_sha': 'AUTO', 'summary': '問題なし', 'findings': []})
+        code, out = self.e.json('review', 'sub', *extra)
+        self.assertEqual((code, out.get('gate')), (0, 'PASS'), out)
+        return json.loads((self.e.state / 'argv.json').read_text())
+
+    def assert_model(self, argv, model, effort, effort_flag='--effort'):
+        self.assertEqual(argv[argv.index('--model') + 1], model)
+        if effort is None:
+            self.assertNotIn('--effort', argv)
+            self.assertFalse(any(a.startswith('model_reasoning_effort=') for a in argv))
+        elif effort_flag == '-c':
+            self.assertIn(f'model_reasoning_effort={effort}', argv)
+        else:
+            self.assertEqual(argv[argv.index('--effort') + 1], effort)
+
+    def test_default_models_per_reviewer(self):
+        cases = {'codex': ('gpt-6.3-astra', 'medium', '-c'), 'agy': ('gemini-4-neon-high', None, '--effort'),
+                 'cursor': ('claude-fable-5-2', 'low', '--effort'), 'claude': ('claude-opus-5-6', 'medium', '--effort')}
+        for tool, (model, effort, flag) in cases.items():
+            with self.subTest(tool=tool):
+                self.tearDown()
+                self.setUp()
+                self.start('--reviewer', tool)
+                self.assert_model(self.review_argv(), model, effort, flag)
+                state = json.loads(self.e.qa('sub', 'state.json').read_text())
+                self.assertIn(model, state['rounds'][0]['reviewer'])
+
+    def test_case_model_overrides_default(self):
+        self.start('--reviewer', 'cursor', '--model', 'grok-x')
+        self.assert_model(self.review_argv(), 'grok-x', 'low')
+
+    def test_switching_reviewer_drops_case_model(self):
+        self.start('--reviewer', 'cursor', '--model', 'grok-x', '--effort', 'high')
+        self.assert_model(self.review_argv('--reviewer', 'agy'), 'gemini-4-neon-high', None)
+
+    def test_claude_array_output(self):
+        self.start('--reviewer', 'claude')
+        self.e.env['FAKE_ARRAY'] = '1'
+        self.assert_model(self.review_argv(), 'claude-opus-5-6', 'medium')
 
     def test_reviewer_writes_are_discarded(self):
         self.start('--reviewer', 'claude')

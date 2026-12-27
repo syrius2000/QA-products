@@ -1,7 +1,7 @@
 ---
 name: local-qa
 description: >
-  ユーザーが現在のメッセージで「ローカルQA」「local-qaで回して」「別のAIにレビューさせて直して」のように、手元の変更を別系統AIのReviewerにレビューさせ、指摘への修正を自動で繰り返すことを明示的に依頼した場合だけ使う。実装担当（このセッション）がReviewer CLI（codex、Cursorのagent、claude、Antigravityのagy）をサブプロセスで読取り専用に起動し、指摘→修正→再レビューをround上限まで人を挟まずに回す。人が関わるのは最後の終了判断だけ。QAの仕組みの説明や相談、一般的なコードレビューの依頼、ChatGPTなどWeb画面でのレビュー（cloud-qa）では使わない。push、main／masterへのmerge、履歴の書き換えはしない。
+  ユーザーが現在のメッセージで「ローカルQA」「local-qaで回して」「別のAIにレビューさせて直して」のように、手元の変更を別系統AIのReviewerにレビューさせ、指摘への修正を自動で繰り返すことを明示的に依頼した場合だけ使う。実装担当（このセッション）がReviewer CLI（codex、Grok Build CLIのagent、claude、Antigravityのagy）をサブプロセスで読取り専用に起動し、指摘→修正→再レビューをround上限まで人を挟まずに回す。人が関わるのは最後の終了判断だけ。QAの仕組みの説明や相談、一般的なコードレビューの依頼、ChatGPTなどWeb画面でのレビュー（cloud-qa）では使わない。push、main／masterへのmerge、履歴の書き換えはしない。
 ---
 
 # local-qa — 別のAIにレビューさせ、直し終わるまで自動で回す
@@ -16,23 +16,28 @@ CLIはこのSkillの `bin/qa-cli`。対象リポジトリで実行する（`--ro
 2. レビューしてほしい変更をcommitする。未commitの変更があると開始後のreviewは止まる。
 3. `qa-cli doctor --reviewer <tool>` でReviewer CLIを確認する。Reviewerは自分と別系統を選ぶ（例: 自分がClaudeならcodexかagy）。
 
-| `--reviewer` | 起動するCLI | 読取り専用の方法 |
-|---|---|---|
-| `codex`（既定） | `codex exec` | `--sandbox read-only` |
-| `cursor` | Cursor CLIの `agent` | `--mode ask --sandbox enabled` |
-| `claude` | `claude --print` | 使えるツールをRead・Grep・Globに限定 |
-| `agy` | Antigravity CLIの `agy -p` | `--mode plan --sandbox` |
+| `--reviewer` | 起動するCLI | 読取り専用の方法 | 既定のモデル／effort |
+|---|---|---|---|
+| `codex`（既定） | `codex exec` | `--sandbox read-only` | `gpt-6.3-astra`／`medium` |
+| `cursor` | Grok Build CLI（旧Cursor CLI）の `agent --prompt-file` | `--permission-mode dontAsk --sandbox enabled`（読むだけ・テスト実行なし） | `claude-fable-5-2`／`low` |
+| `claude` | `claude --print` | 使えるツールをRead・Grep・Globに限定 | `claude-opus-5-6`／`medium` |
+| `agy` | Antigravity CLIの `agy -p` | `--mode plan --sandbox` | `gemini-4-neon-high`（effortはモデル名に含む） |
 
-どのReviewerも対象SHAを取り出した一時コピーで動き、終わればコピーごと捨てる。
+どのReviewerも対象SHAを取り出した一時コピーで動き、終わればコピーごと捨てる。モデルとeffortは `review` の指定、`start` の指定（同じReviewerのときだけ）、上の既定の順で決まる。
+
+- `agy` で `review` にも `start` にも `--model` の指定がなく、`--effort` だけを指定したときは、モデルを `gemini-4-neon-<effort>` にし、`--effort` は渡さない。`--model` の指定があれば両方渡す。
+- `cursor` の既定（`claude-fable-5-2`）は Claude 系なので、実装担当が Claude なら `--model` で別系統を選ぶ。
+- `cursor` は許可のないコマンドを聞かずに断る `dontAsk` で動かすため、テストやスクリプトは実行せず、読むだけでレビューする。
 
 ## 1. start
 
 ```bash
-qa-cli start <name> --mode local --criteria <受入基準のファイル> [--goal "<目的>"] [--reviewer codex|cursor|claude|agy] [--model <名前>] [--effort <low|medium|high>] [--max-rounds 3] [--base <commit>]
+qa-cli start <name> --mode local --criteria <受入基準のファイル> [--goal "<目的>"] [--reviewer codex|cursor|claude|agy] [--model <名前>] [--effort <low|medium|high>] [--timeout <秒>] [--max-rounds 3] [--base <commit>]
 ```
 
 - 受入基準は `--criteria`（仕様書、OpenSpecの `tasks.md` など）か `--goal`（短い文）で渡す。`.qa/<name>/criteria.md` に固定され、途中で書き換えると次のroundは止まる。
 - 比較の基準は既定でmain／masterとのmerge-base。
+- `--timeout <秒>` は `review` でも指定できる（既定は1200秒）。
 
 ## 2. roundを回す（人を挟まない）
 

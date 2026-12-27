@@ -191,9 +191,20 @@ def review(case: Case, tool: str | None, model: str | None, effort: str | None, 
         case.path('running.json').unlink()
     n = case.next_round(state)
     defaults = state.get('reviewer') or {}
-    tool = tool or defaults.get('tool') or reviewers.DEFAULT_REVIEWER
-    model = model or defaults.get('model')
-    effort = effort or defaults.get('effort')
+    case_tool = defaults.get('tool') or reviewers.DEFAULT_REVIEWER
+    tool = tool or case_tool
+    # 別のReviewerに替えたときは、caseの既定（別CLIのモデル名）を渡さない
+    case_model, case_effort = (defaults.get('model'), defaults.get('effort')) if tool == case_tool else (None, None)
+    default_model, default_effort = reviewers.DEFAULT_MODELS.get(tool, (None, None))
+    requested_model = model or case_model
+    requested_effort = effort or case_effort
+    if tool == 'agy' and requested_effort and not requested_model:
+        # agy はモデル名と --effort の食い違いを拒否するため、モデル未指定で effort だけ指定されたらモデル名へ畳み込む
+        model = f'gemini-4-neon-{requested_effort}'
+        effort = None
+    else:
+        model = requested_model or default_model
+        effort = requested_effort or default_effort
     timeout = timeout or defaults.get('timeout') or reviewers.DEFAULT_TIMEOUT
     info = reviewers.probe(tool)
     if not info['ok']:
@@ -201,7 +212,7 @@ def review(case: Case, tool: str | None, model: str | None, effort: str | None, 
     head = head_sha(case.root)
     text = prompt_mod.build(name=case.name, round_no=n, mode='local', base=state['base_sha'], head=head,
                             criteria=case.criteria(), previous=case.previous_findings(state),
-                            responses=case.responses(state), known_ids=case.known_ids(state))
+                            responses=case.responses(state), known_ids=case.known_ids(state), reviewer=tool)
     prompt_file = f'r{n}_prompt.md'
     write_text(case.path(prompt_file), text)
     log_name = f'r{n}_reviewer.log'
