@@ -28,6 +28,11 @@ else:
     prompt = sys.stdin.read()
 state = Path(os.environ['FAKE_DIR'])
 Path(state / 'argv.json').write_text(json.dumps(args))
+fail = os.environ.get('FAKE_FAIL')
+if fail == 'exit':
+    print('fake failure', file=sys.stderr, flush=True); sys.exit(7)
+if fail == 'timeout':
+    import time; time.sleep(60)
 if name == 'agent':
     Path(state / 'stdin.txt').write_text(sys.stdin.read(), encoding='utf-8')
 count = int((state / 'count').read_text()) + 1 if (state / 'count').exists() else 1

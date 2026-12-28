@@ -236,6 +236,41 @@ class LocalLoopTest(unittest.TestCase):
         self.e.env['FAKE_ARRAY'] = '1'
         self.assert_model(self.review_argv(), 'claude-opus-5-6', 'medium')
 
+    def test_failed_review_leaves_nothing_behind(self):
+        for tool in ('codex', 'cursor', 'claude', 'agy'):
+            for mode, expected in (('exit', '終了コード 7'), ('timeout', 'timeout')):
+                with self.subTest(tool=tool, mode=mode):
+                    self.tearDown()
+                    self.setUp()
+                    tmpdir = self.e.tmp / 'tmpdir'
+                    tmpdir.mkdir()
+                    self.e.env['TMPDIR'] = str(tmpdir)
+                    self.e.env['FAKE_FAIL'] = mode
+                    self.start('--reviewer', tool)
+                    extra = ('--timeout', '1') if mode == 'timeout' else ()
+                    code, out = self.e.json('review', 'sub', *extra)
+                    self.assertEqual(code, 3, out)
+                    self.assertIn(expected, out['message'])
+                    self.assertTrue((self.e.state / 'argv.json').exists())
+                    self.assertEqual(list(tmpdir.iterdir()), [])
+                    self.assertEqual(len(git(self.e.repo, 'worktree', 'list').splitlines()), 1)
+                    self.assertFalse(self.e.qa('sub', 'running.json').exists())
+                    state = json.loads(self.e.qa('sub', 'state.json').read_text())
+                    self.assertEqual(len(state['attempts']), 1)
+                    self.assertEqual(len(state['rounds']), 0)
+
+    def test_agy_unknown_effort_is_reported(self):
+        self.start('--reviewer', 'agy')
+        self.e.env['FAKE_FAIL'] = 'exit'
+        code, out = self.e.json('review', 'sub', '--effort', 'zzz')
+        self.assertEqual(code, 3, out)
+        self.assertIn('終了コード 7', out['message'])
+        argv = json.loads((self.e.state / 'argv.json').read_text())
+        self.assert_model(argv, 'gemini-4-neon-zzz', None)
+        state = json.loads(self.e.qa('sub', 'state.json').read_text())
+        self.assertEqual(len(state['attempts']), 1)
+        self.assertEqual(len(state['rounds']), 0)
+
     def test_reviewer_writes_are_discarded(self):
         self.start('--reviewer', 'claude')
         self.e.env['FAKE_TOUCH'] = '1'
